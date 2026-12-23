@@ -2,7 +2,7 @@ import { CORNER_NAMES, HEROES, HERO_COST, ITEMS, RACES, SPELL_CD, SPELL_COST, TE
 import { Match } from "../shared/sim";
 import type { ClientMsg, ServerMsg, Snapshot } from "../shared/protocol";
 import { loadAtlas } from "./assets";
-import { pointerOn } from "./orient";
+import { lockLandscape, pointerOn, watchOrientation } from "./orient";
 import { Renderer } from "./render";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
@@ -117,7 +117,7 @@ function renderMenu(): void {
     <main class="screen">
       <p class="lede">Four corners. Two captains each.</p>
       <h1 class="hero-title">Corner Frenzy</h1>
-      <p class="lede">Barracks spill armies toward the middle. Hold the left stick to move your hero, the way Wild Rift does. Tap an enemy to attack. Army orders the spawned units.</p>
+      <p class="lede">Barracks spill armies toward the middle. On a phone the match plays in landscape. Hold the left stick to move your hero, the way Wild Rift does. Tap an enemy to attack. Army orders the spawned units.</p>
       <div class="card">
         <label>Name</label>
         <input id="name" maxlength="16" value="Captain" autocomplete="nickname" />
@@ -849,6 +849,12 @@ function showDisconnect(): void {
 }
 
 async function boot(): Promise<void> {
+  watchOrientation();
+  const armLandscape = () => {
+    void lockLandscape();
+    window.removeEventListener("pointerdown", armLandscape);
+  };
+  window.addEventListener("pointerdown", armLandscape);
   app.innerHTML = `<main class="screen"><h1 class="hero-title">Corner Frenzy</h1><p class="lede" id="load">Loading sprites…</p></main>`;
   const atlas = await loadAtlas((n) => {
     const el = document.querySelector("#load");

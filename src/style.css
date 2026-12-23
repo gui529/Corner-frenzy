@@ -349,35 +349,26 @@ button.attack { color: #f4efe2; }
   .abilities button:nth-child(3) { right: 8px; bottom: 88px; }
   .orders button { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
 }
-@media (orientation: portrait) {
-  .minimap { width: 64px; height: 64px; top: calc(52px + var(--safe-t)); }
-  .hero-panel { left: calc(76px + var(--safe-l)); top: calc(52px + var(--safe-t)); width: min(210px, 52vw); }
-  .hero-panel img { width: 36px; height: 36px; }
-  .hint {
-    top: calc(116px + var(--safe-t));
-    left: 8px;
-    right: 8px;
-    transform: none;
-    max-width: none;
-  }
-  .banner { left: 50%; top: calc(168px + var(--safe-t)); max-width: min(86vw, 320px); }
-  .stick { width: 112px; height: 112px; left: calc(10px + var(--safe-l)); bottom: calc(10px + var(--safe-b)); }
-  .skills { width: 196px; height: 188px; }
-  .skills .attack { width: 74px; height: 74px; min-height: 74px; }
-  .abilities button { width: 52px; height: 52px; min-height: 52px; }
-  .abilities button:nth-child(1) { right: 80px; bottom: 6px; }
-  .abilities button:nth-child(2) { right: 68px; bottom: 68px; }
-  .abilities button:nth-child(3) { right: 6px; bottom: 82px; }
-  .orders {
-    left: calc(8px + var(--safe-l));
-    right: calc(198px + var(--safe-r));
-    transform: none;
-    justify-content: flex-start;
-    flex-wrap: wrap;
-    bottom: calc(128px + var(--safe-b));
-    gap: 4px;
-  }
-  .orders button { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
-  .shop { left: 8px; right: 8px; bottom: calc(176px + var(--safe-b)); }
-  .cancel { right: calc(148px + var(--safe-r)); bottom: calc(156px + var(--safe-b)); }
+html.force-landscape,
+html.force-landscape body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
+html.force-landscape #app {
+  position: fixed;
+  top: 0;
+  left: 100dvw;
+  width: 100dvh;
+  height: 100dvw;
+  transform: rotate(90deg);
+  transform-origin: top left;
+  overflow: hidden;
+}
+html.force-landscape .screen {
+  height: 100%;
+  min-height: 100%;
+}
+html.force-landscape .minimap { width: 72px; height: 72px; }
+html.force-landscape .hero-panel img { width: 36px; height: 36px; }
+html.force-landscape .hint { max-width: min(56vw, 420px); }

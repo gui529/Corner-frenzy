@@ -13,7 +13,7 @@ npm run dev
 
 Open `http://127.0.0.1:43173`.
 
-On a phone the match follows the way you hold the phone. Portrait and landscape both work, and the page does not lock or rotate the screen.
+On a phone the game plays in landscape. If the browser cannot lock rotation, the page turns sideways so the match still uses the wide layout. Turn the phone sideways to hold it normally.
 
 - **Practice vs computers** runs on this device, even if you are alone.
 - **Create room** gives a 4-letter code. Friends join that code. A match holds up to 8 players, two per corner.
