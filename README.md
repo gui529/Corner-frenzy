@@ -1,6 +1,6 @@
 # Corner Frenzy
 
-A phone-friendly browser battle inspired by the Warcraft III custom map Footmen Frenzy. Four corners, two captains per corner, barracks that spawn armies on their own, heroes, gold from kills, and a last team standing.
+A phone-friendly browser battle inspired by the Warcraft III custom map Footmen Frenzy. Four corners, two captains per corner, barracks that spawn armies on their own about every 6 seconds, heroes, gold from kills, and a last team standing.
 
 Art and names are original. The map uses painted terrain tiles, trees, and halls. Heroes and army units are chunky low-poly 3D models, built with the bulky silhouettes, oversized weapons, and bold team colors of classic Warcraft III units.
 

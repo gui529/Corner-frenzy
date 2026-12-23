@@ -167,7 +167,7 @@ export class Match {
         items: [],
         rallyX: WORLD / 2,
         rallyY: WORLD / 2,
-        spawnCd: 1.2 + r.slot * 0.15,
+        spawnCd: 2.8 + r.slot * 0.2,
         respawn: 0,
         scroll: 0,
         connected: true,
@@ -668,7 +668,7 @@ export class Match {
       p.spawnCd -= DT;
       const hall = this.buildings.find((b) => b.kind === "barracks" && b.slot === p.slot);
       if (hall?.alive && p.spawnCd <= 0) {
-        p.spawnCd = Math.max(2.2, SPAWN_EVERY - p.tier * 0.25);
+        p.spawnCd = Math.max(4.6, SPAWN_EVERY - p.tier * 0.3);
         this.spawnUnit(p, hall);
       }
       if (p.respawn > 0) {

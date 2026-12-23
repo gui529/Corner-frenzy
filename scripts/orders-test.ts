@@ -71,4 +71,17 @@ assert(Math.abs(armorFactor(2) - 1 / 1.12) < 1e-6, "2 armor uses the Warcraft II
   assert(b.hp < hp, "a smart command on an enemy should attack");
 }
 
+{
+  const match = started();
+  const owner = match.players.find((p) => p.slot === 0)!;
+  assert(owner.spawnCd > 2, "opening spawn should wait longer than before");
+  let ticks = 0;
+  while (!match.units.some((u) => u.owner === 0 && u.kind === "unit") && ticks < 200) {
+    match.step();
+    ticks++;
+  }
+  assert(ticks >= 40, "first unit should take at least 2 seconds");
+  assert(owner.spawnCd > 5.5, "later units should wait about 6.4 seconds");
+}
+
 console.log("orders ok");

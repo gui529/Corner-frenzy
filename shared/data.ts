@@ -8,7 +8,7 @@ export const START_GOLD = 2000;
 export const HERO_COST = 1200;
 export const FOOTMAN_BOUNTY = 38;
 export const HERO_BOUNTY = 267;
-export const SPAWN_EVERY = 3.4;
+export const SPAWN_EVERY = 6.4;
 export const TIER_DELAY = [0, 40, 95, 160];
 export const TIER_COST = [0, 1050, 1400, 2200];
 
