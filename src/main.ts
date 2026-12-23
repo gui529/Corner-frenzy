@@ -206,6 +206,7 @@ function renderGameShell(): void {
   hudKey = "";
   app.innerHTML = `
     <div id="game">
+      <canvas id="world"></canvas>
       <canvas id="view"></canvas>
       <div class="topbar">
         <div class="pill"><b id="gold">0</b> gold · <span id="meta">Tier 0</span><div class="teams" id="teams"></div></div>
@@ -498,8 +499,8 @@ function releaseAim(ev: PointerEvent): void {
   }
   const world = worldFromEvent(ev) ?? { x: me.x, y: me.y };
   const aim = hero.aim[slot];
-  let target = dragged ? nearestValid(aim, world.x, world.y, 78) : nearestValid(aim, me.x, me.y, spellRange(snap.hero, slot));
-  if (!target && !dragged) target = nearestValid(aim, me.x, me.y, 900);
+  const tapped = !dragged || (!!button && overEl(button, ev));
+  let target = tapped ? nearestValid(aim, me.x, me.y, 4000) : nearestValid(aim, world.x, world.y, 78);
   if (!target) {
     setHint(aim === "ally" ? "No ally to cast on." : "No enemy to cast on.");
     return;
@@ -793,7 +794,7 @@ function pickUnit(x: number, y: number): Snapshot["units"][number] | undefined {
     .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
   if (direct) return direct;
   return snap.units
-    .filter((u) => Math.hypot(u.x - x, u.y - 18 - y) < 34)
+    .filter((u) => Math.hypot(u.x - x, u.y - 18 - y) < 48)
     .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
 }
 

@@ -2,7 +2,7 @@
 
 A phone-friendly browser battle inspired by the Warcraft III custom map Footmen Frenzy. Four corners, two captains per corner, barracks that spawn armies on their own, heroes, gold from kills, and a last team standing.
 
-Art and names are original. The map uses painted terrain tiles, trees, halls, and unit sprites in a Warcraft-style summer layout.
+Art and names are original. The map uses painted terrain tiles, trees, and halls. Heroes and army units are low-poly 3D models drawn on the battlefield.
 
 ## Play
 

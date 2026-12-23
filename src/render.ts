@@ -2,6 +2,7 @@ import { MAP, TEAM_COLORS, TILE, WORLD } from "../shared/data";
 import { TILE_KEYS, buildMap, type GameMap } from "../shared/map";
 import type { Snapshot } from "../shared/protocol";
 import type { Atlas } from "./assets";
+import { WorldView } from "./scene3d";
 
 export class Renderer {
   map: GameMap = buildMap();
@@ -12,6 +13,7 @@ export class Renderer {
   viewW = 800;
   viewH = 600;
   aim: { x: number; y: number; range: number; tone: "enemy" | "ally" | "self" | "attack" } | null = null;
+  world: WorldView | null = null;
 
   constructor(private atlas: Atlas) {
     this.terrain = document.createElement("canvas");
@@ -37,15 +39,29 @@ export class Renderer {
     this.scale = short / 560;
     this.viewW = w;
     this.viewH = h;
+    this.ensureWorld();
+    this.world?.resize(w, h, this.scale);
   }
 
   screenToWorld(canvas: HTMLCanvasElement, sx: number, sy: number): { x: number; y: number } {
+    if (this.world) return this.world.screenToWorld(sx, sy, this.camX, this.camY);
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     return {
       x: this.camX + (sx - w / 2) / this.scale,
       y: this.camY + (sy - h / 2) / this.scale,
     };
+  }
+
+  private ensureWorld(): void {
+    const canvas = document.querySelector<HTMLCanvasElement>("#world");
+    if (!canvas) return;
+    if (this.world?.renderer.domElement === canvas) return;
+    try {
+      this.world = new WorldView(canvas, this.atlas, this.terrain, this.map);
+    } catch {
+      this.world = null;
+    }
   }
 
   interpolate(prev: Snapshot | null, next: Snapshot, alpha: number): Snapshot {
@@ -76,6 +92,15 @@ export class Renderer {
   }
 
   draw(canvas: HTMLCanvasElement, snap: Snapshot | null): void {
+    this.ensureWorld();
+    if (this.world) {
+      this.world.resize(canvas.clientWidth, canvas.clientHeight, this.scale);
+      this.world.placeCamera(this.camX, this.camY);
+      this.world.sync(snap, this.atlas, this.aim, performance.now());
+      this.world.render();
+      this.drawOverlay(canvas, snap);
+      return;
+    }
     const ctx = canvas.getContext("2d")!;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -187,6 +212,58 @@ export class Renderer {
       }
     }
     ctx.restore();
+  }
+
+  private drawOverlay(canvas: HTMLCanvasElement, snap: Snapshot | null): void {
+    const ctx = canvas.getContext("2d")!;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+    if (!snap || !this.world) return;
+    for (const u of snap.units) {
+      const feet = this.world.worldToScreen(u.x, u.y, 0);
+      const head = this.world.worldToScreen(u.x, u.y, u.kind === "hero" ? 78 : 58);
+      const enemy = Math.floor(u.owner / 2) !== Math.floor(snap.you / 2);
+      ctx.strokeStyle = snap.focus === u.id || enemy ? "#ff5a45" : u.owner === snap.you ? "rgba(244,239,226,0.8)" : "rgba(255,255,255,0.35)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(feet.x, feet.y, u.kind === "hero" ? 22 : 16, 8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      this.bar(ctx, head.x, head.y - 8, u.hp / u.mhp, u.kind === "hero" ? 40 : 28);
+      if (u.kind === "hero" && u.owner === snap.you) {
+        ctx.fillStyle = "#f4efe2";
+        ctx.font = "12px Trebuchet MS, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Hero", head.x, head.y - 12);
+      }
+    }
+    for (const b of snap.buildings) {
+      if (b.kind !== "barracks" || !b.alive) continue;
+      const p = this.world.worldToScreen(b.x, b.y, 70);
+      this.bar(ctx, p.x, p.y, b.hp / b.mhp, 46);
+    }
+    for (const shot of snap.shots ?? []) {
+      const p = this.world.worldToScreen(shot.x, shot.y, 12);
+      ctx.fillStyle = "#ffe08a";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const f of snap.fx) {
+      const p = this.world.worldToScreen(f.x, f.y, 8);
+      ctx.beginPath();
+      if (f.kind === "hit") {
+        ctx.strokeStyle = "rgba(255, 230, 140, 0.95)";
+        ctx.lineWidth = 3;
+        ctx.moveTo(p.x - 10, p.y + 8);
+        ctx.lineTo(p.x + 12, p.y - 10);
+        ctx.stroke();
+        continue;
+      }
+      ctx.fillStyle = f.kind === "heal" ? "rgba(120,220,140,0.45)" : "rgba(255,150,60,0.4)";
+      ctx.arc(p.x, p.y, f.kind === "nova" ? 28 : 12, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   drawMinimap(canvas: HTMLCanvasElement, snap: Snapshot | null): void {
