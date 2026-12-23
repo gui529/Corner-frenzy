@@ -33,7 +33,7 @@ function send(msg: ClientMsg): void {
 
 function applyLocal(msg: ClientMsg): void {
   if (!local) return;
-  if (msg.t === "hero" || msg.t === "move" || msg.t === "attack" || msg.t === "attackHall" || msg.t === "smart" || msg.t === "order" || msg.t === "cast" || msg.t === "rally" || msg.t === "buy" || msg.t === "upgrade") {
+  if (msg.t === "hero" || msg.t === "move" || msg.t === "steer" || msg.t === "attack" || msg.t === "attackHall" || msg.t === "smart" || msg.t === "order" || msg.t === "cast" || msg.t === "rally" || msg.t === "buy" || msg.t === "upgrade") {
     local.command(localSlot, msg);
   }
 }
@@ -93,7 +93,7 @@ function renderMenu(): void {
     <main class="screen">
       <p class="lede">Four corners. Two captains each.</p>
       <h1 class="hero-title">Corner Frenzy</h1>
-      <p class="lede">Barracks spill armies toward the middle. On a phone the match plays in landscape. Tap an enemy to attack and tap the ground to move. Attack, then tap the ground, sends your hero in fighting. Army orders the spawned units.</p>
+      <p class="lede">Barracks spill armies toward the middle. On a phone the match plays in landscape. Hold the left stick to move your hero, the way Wild Rift does. Tap an enemy to attack. Army orders the spawned units.</p>
       <div class="card">
         <label>Name</label>
         <input id="name" maxlength="16" value="Captain" autocomplete="nickname" />
@@ -187,9 +187,10 @@ function renderGameShell(): void {
         <div class="pill"><b id="gold">0</b> gold · <span id="meta">Tier 0</span><div class="teams" id="teams"></div></div>
       </div>
       <div class="banner" id="banner"></div>
-      <div class="hint" id="hint">Tap an enemy to attack. Tap the ground to move.</div>
+      <div class="hint" id="hint">Hold the left stick to move. Tap an enemy to attack.</div>
+      <canvas class="minimap" id="minimap" width="108" height="108"></canvas>
+      <div class="stick" id="stick"><i id="knob"></i></div>
       <div class="console">
-        <canvas class="minimap" id="minimap" width="108" height="108"></canvas>
         <div class="hero-panel">
           <img id="portrait" alt="" />
           <div>
@@ -199,7 +200,6 @@ function renderGameShell(): void {
         </div>
         <div class="command">
           <button class="attack" id="attack">Attack</button>
-          <button id="move">Move</button>
           <button id="stop">Stop</button>
           <button id="hold">Hold</button>
           <button id="army">Army</button>
@@ -216,9 +216,10 @@ function renderGameShell(): void {
   renderer?.resize(canvas);
   canvas.addEventListener("pointerdown", onPointer);
   document.querySelector("#minimap")!.addEventListener("pointerdown", (ev) => onMinimap(ev as PointerEvent));
+  bindStick();
   document.querySelector("#attack")!.addEventListener("click", () => arm("attack", "Attack: tap an enemy, a barracks, or the ground to attack-move."));
-  document.querySelector("#move")!.addEventListener("click", () => arm("move", "Move: tap the ground. The hero will not stop to fight."));
   document.querySelector("#stop")!.addEventListener("click", () => {
+    send({ t: "steer", x: 0, y: 0 });
     send({ t: "order", who: armed === "army" ? "army" : "hero", kind: "stop" });
     clearArm();
     setHint("Stopped. Idle units attack enemies that come near.");
@@ -238,6 +239,7 @@ function renderGameShell(): void {
   document.querySelector("#tech")!.addEventListener("click", openTech);
   window.addEventListener("resize", () => renderer?.resize(canvas));
   window.addEventListener("keydown", onKey);
+  window.addEventListener("keyup", onKey);
 }
 
 function arm(mode: "attack" | "move" | "army" | "cast", hint: string): void {
@@ -256,12 +258,91 @@ function clearArm(): void {
   document.querySelectorAll(".command button").forEach((btn) => btn.classList.remove("armed"));
 }
 
+const keys = new Set<string>();
+let stickX = 0;
+let stickY = 0;
+let lastSteer = "";
+
+function pushSteer(x: number, y: number): void {
+  const mag = Math.hypot(x, y);
+  const nx = mag < 0.18 ? 0 : x / Math.max(1, mag);
+  const ny = mag < 0.18 ? 0 : y / Math.max(1, mag);
+  const key = `${nx.toFixed(2)},${ny.toFixed(2)}`;
+  if (key === lastSteer) return;
+  lastSteer = key;
+  send({ t: "steer", x: nx, y: ny });
+}
+
+function keySteer(): void {
+  let x = stickX;
+  let y = stickY;
+  if (keys.has("a") || keys.has("arrowleft")) x -= 1;
+  if (keys.has("d") || keys.has("arrowright")) x += 1;
+  if (keys.has("w") || keys.has("arrowup")) y -= 1;
+  if (keys.has("s") || keys.has("arrowdown")) y += 1;
+  pushSteer(x, y);
+}
+
+function bindStick(): void {
+  const stick = document.querySelector<HTMLDivElement>("#stick");
+  const knob = document.querySelector<HTMLElement>("#knob");
+  if (!stick || !knob) return;
+  let pointer = -1;
+  const setKnob = (x: number, y: number) => {
+    knob.style.transform = `translate(${x}px, ${y}px)`;
+  };
+  const aim = (ev: PointerEvent) => {
+    const local = pointerOn(stick, ev.clientX, ev.clientY);
+    const cx = stick.clientWidth / 2;
+    const cy = stick.clientHeight / 2;
+    let dx = local.x - cx;
+    let dy = local.y - cy;
+    const max = stick.clientWidth * 0.32;
+    const mag = Math.hypot(dx, dy) || 1;
+    if (mag > max) {
+      dx = (dx / mag) * max;
+      dy = (dy / mag) * max;
+    }
+    stickX = dx / max;
+    stickY = dy / max;
+    setKnob(dx, dy);
+    keySteer();
+  };
+  stick.addEventListener("pointerdown", (ev) => {
+    pointer = ev.pointerId;
+    stick.setPointerCapture(ev.pointerId);
+    aim(ev);
+    ev.preventDefault();
+  });
+  stick.addEventListener("pointermove", (ev) => {
+    if (ev.pointerId !== pointer) return;
+    aim(ev);
+  });
+  const end = (ev: PointerEvent) => {
+    if (ev.pointerId !== pointer) return;
+    pointer = -1;
+    stickX = 0;
+    stickY = 0;
+    setKnob(0, 0);
+    keySteer();
+  };
+  stick.addEventListener("pointerup", end);
+  stick.addEventListener("pointercancel", end);
+}
+
 function onKey(ev: KeyboardEvent): void {
-  if (!document.querySelector("#game") || ev.repeat) return;
+  if (!document.querySelector("#game")) return;
   const key = ev.key.toLowerCase();
-  if (key === "a") arm("attack", "Attack: tap an enemy, a barracks, or the ground to attack-move.");
-  else if (key === "m") arm("move", "Move: tap the ground. The hero will not stop to fight.");
-  else if (key === "s") document.querySelector<HTMLButtonElement>("#stop")?.click();
+  if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
+    if (ev.type === "keydown") keys.add(key);
+    else keys.delete(key);
+    keySteer();
+    ev.preventDefault();
+    return;
+  }
+  if (ev.type !== "keydown" || ev.repeat) return;
+  if (key === "q") arm("attack", "Attack: tap an enemy, a barracks, or the ground to attack-move.");
+  else if (key === " ") document.querySelector<HTMLButtonElement>("#stop")?.click();
   else if (key === "h") document.querySelector<HTMLButtonElement>("#hold")?.click();
 }
 
@@ -430,18 +511,16 @@ function issueAt(x: number, y: number): void {
     return;
   }
   const who = armed === "army" ? "army" : "hero";
-  if (armed === "move") {
-    send({ t: "order", who: "hero", kind: "move", x, y });
-    clearArm();
-    setHint("Moving. The hero will ignore enemies on the way.");
-    return;
-  }
   if (armed === "attack") {
     if (hit && hit.team !== Math.floor(snap.you / 2)) send({ t: "smart", who: "hero", x, y, id: hit.id });
     else if (hall && hall.team !== Math.floor(snap.you / 2)) send({ t: "order", who: "hero", kind: "attackMove", x, y, hall: hall.id });
     else send({ t: "order", who: "hero", kind: "attackMove", x, y });
     clearArm();
     setHint(hit || hall ? "Attacking that target." : "Attack-moving. The hero will fight enemies on the way.");
+    return;
+  }
+  if (who === "hero" && !hit && !(hall && hall.team !== Math.floor(snap.you / 2))) {
+    setHint("Hold the left stick to move.");
     return;
   }
   send({
@@ -456,7 +535,7 @@ function issueAt(x: number, y: number): void {
   if (hit && hit.team !== Math.floor(snap.you / 2)) setHint(who === "army" ? "Army attacking." : "Attacking.");
   else if (hit) setHint(who === "army" ? "Army following." : "Following.");
   else if (hall && hall.team !== Math.floor(snap.you / 2)) setHint("Attacking the barracks.");
-  else setHint(who === "army" ? "Army moving." : "Moving.");
+  else setHint("Army moving.");
 }
 
 function pickUnit(x: number, y: number): Snapshot["units"][number] | undefined {

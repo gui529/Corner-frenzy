@@ -26,7 +26,7 @@ import type { ClientMsg, SnapFx, SnapShot, Snapshot } from "./protocol";
 const DT = 1 / TICK_HZ;
 const ACQUIRE_EVERY = 0.5;
 
-type Order = "idle" | "move" | "attack" | "attackHall" | "attackMove" | "hold" | "follow";
+type Order = "idle" | "move" | "steer" | "attack" | "attackHall" | "attackMove" | "hold" | "follow";
 type Who = "hero" | "army";
 
 export interface PlayerState {
@@ -69,6 +69,8 @@ interface Ent {
   target: number;
   hall: string;
   follow: number;
+  sx: number;
+  sy: number;
   cd: number;
   windup: number;
   swingTarget: number;
@@ -201,6 +203,7 @@ export class Match {
     }
     if (this.phase !== "play") return;
     if (msg.t === "move") this.issue(p, "hero", "move", msg.x, msg.y);
+    else if (msg.t === "steer") this.steer(p, msg.x, msg.y);
     else if (msg.t === "attack") this.issue(p, "hero", "attack", 0, 0, msg.id);
     else if (msg.t === "attackHall") this.issue(p, "hero", "attackHall", 0, 0, 0, msg.id);
     else if (msg.t === "smart") this.smart(p, msg.who, msg.x, msg.y, msg.id ?? 0, msg.hall ?? "");
@@ -280,11 +283,32 @@ export class Match {
     u.target = target;
     u.hall = hall;
     u.follow = follow;
+    u.sx = 0;
+    u.sy = 0;
     u.windup = 0;
     u.swingTarget = 0;
     u.swingHall = "";
     u.castSlot = -1;
     u.scan = 0;
+  }
+
+  private steer(p: PlayerState, x: number, y: number): void {
+    const hero = this.heroOf(p.slot);
+    if (!hero) return;
+    const dx = Number.isFinite(x) ? x : 0;
+    const dy = Number.isFinite(y) ? y : 0;
+    const mag = Math.hypot(dx, dy);
+    if (mag < 0.18) {
+      if (hero.order === "steer") this.setOrder(hero, "idle");
+      return;
+    }
+    const scale = mag > 1 ? 1 / mag : 1;
+    if (hero.order !== "steer") this.setOrder(hero, "steer");
+    hero.sx = dx * scale;
+    hero.sy = dy * scale;
+    hero.windup = 0;
+    hero.swingTarget = 0;
+    hero.swingHall = "";
   }
 
   private heroOf(slot: number): Ent | undefined {
@@ -348,6 +372,8 @@ export class Match {
       target: 0,
       hall: "",
       follow: 0,
+      sx: 0,
+      sy: 0,
       cd: 0.15,
       windup: 0,
       swingTarget: 0,
@@ -704,6 +730,17 @@ export class Match {
   private act(u: Ent): void {
     const p = this.player(u.owner)!;
     const gun = this.weapon(u);
+    if (u.kind === "hero" && u.order === "steer") {
+      u.windup = 0;
+      u.swingTarget = 0;
+      u.swingHall = "";
+      u.target = 0;
+      u.hall = "";
+      if (u.root > 0) return;
+      this.walkDir(u, u.sx, u.sy, gun);
+      return;
+    }
+
     if (u.kind === "hero" && u.castSlot >= 0) {
       this.tryCast(p, u);
       if (u.castSlot >= 0) {
@@ -885,6 +922,27 @@ export class Match {
       kept.push(shot);
     }
     this.shots = kept;
+  }
+
+  private walkDir(u: Ent, dx: number, dy: number, gun: Weapon): void {
+    const mag = Math.hypot(dx, dy);
+    if (mag < 0.18) return;
+    const p = this.player(u.owner)!;
+    const speed = gun.speed + (u.haste > 0 ? 50 : 0) + (p.items.includes("boots") ? 18 : 0);
+    const step = speed * DT * Math.min(1, mag);
+    const len = mag || 1;
+    const radius = 15;
+    const angles = [0, 0.55, -0.55, 1.05, -1.05, 1.6, -1.6];
+    for (const a of angles) {
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const nx = u.x + ((dx / len) * ca - (dy / len) * sa) * step;
+      const ny = u.y + ((dx / len) * sa + (dy / len) * ca) * step;
+      if (isBlockedWorld(this.map, nx, ny) || this.overlaps(u, nx, ny, radius)) continue;
+      u.x = nx;
+      u.y = ny;
+      return;
+    }
   }
 
   private walk(u: Ent, gx: number, gy: number, gun: Weapon): void {

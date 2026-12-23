@@ -9,6 +9,7 @@ export type ClientMsg =
   | { t: "start" }
   | { t: "hero"; hero: HeroId }
   | { t: "move"; x: number; y: number }
+  | { t: "steer"; x: number; y: number }
   | { t: "attack"; id: number }
   | { t: "attackHall"; id: string }
   | { t: "smart"; who: "hero" | "army"; x: number; y: number; id?: number; hall?: string }
