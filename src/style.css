@@ -1,0 +1,148 @@
+:root {
+  color-scheme: dark;
+  --bg: #12180f;
+  --panel: rgba(16, 22, 14, 0.92);
+  --gold: #e4c36a;
+  --ink: #f4efe2;
+  --muted: #c9c2b0;
+  --line: rgba(228, 195, 106, 0.35);
+  --safe-t: env(safe-area-inset-top);
+  --safe-b: env(safe-area-inset-bottom);
+  --safe-l: env(safe-area-inset-left);
+  --safe-r: env(safe-area-inset-right);
+  font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body, #app { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
+button, input { font: inherit; font-size: 16px; }
+button {
+  min-height: 48px;
+  border: 1px solid var(--line);
+  background: #24301c;
+  color: var(--ink);
+  border-radius: 12px;
+  padding: 0 14px;
+}
+button:active { transform: translateY(1px); }
+button.primary { background: #6d5420; border-color: #e4c36a; }
+button:disabled { opacity: 0.45; }
+
+.screen {
+  min-height: 100%;
+  padding: calc(16px + var(--safe-t)) calc(16px + var(--safe-r)) calc(16px + var(--safe-b)) calc(16px + var(--safe-l));
+  overflow: auto;
+}
+.hero-title { font-size: 34px; margin: 8px 0 4px; letter-spacing: 0.02em; }
+.lede { color: var(--muted); margin: 0 0 16px; line-height: 1.4; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.row > * { flex: 1; }
+input {
+  min-height: 48px;
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #0e140c;
+  color: var(--ink);
+  padding: 0 12px;
+}
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px;
+  margin-top: 12px;
+}
+.slots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.slot {
+  min-height: 64px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+.slot small { color: var(--muted); }
+.error { color: #ffb4a8; min-height: 1.2em; }
+
+#game { position: fixed; inset: 0; }
+canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+.topbar, .bottombar {
+  position: absolute;
+  left: 0; right: 0;
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  pointer-events: none;
+}
+.topbar { top: var(--safe-t); justify-content: space-between; align-items: flex-start; }
+.bottombar {
+  bottom: var(--safe-b);
+  flex-direction: column;
+  padding-bottom: calc(8px + var(--safe-b));
+}
+.pill, .bottombar button, .abilities button, .shop button { pointer-events: auto; }
+.pill {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 10px;
+  min-width: 92px;
+}
+.pill b { color: var(--gold); }
+.minimap {
+  width: 108px;
+  height: 108px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #0b1009;
+  pointer-events: auto;
+}
+.abilities, .shop, .orders { display: flex; gap: 8px; }
+.abilities button, .orders button { flex: 1; min-height: 56px; }
+.shop { overflow-x: auto; padding-bottom: 2px; }
+.shop button { flex: 0 0 auto; min-width: 108px; }
+.banner {
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  transform: translateX(-50%);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 16px;
+  text-align: center;
+  max-width: min(92vw, 420px);
+}
+.banner:empty { display: none; }
+.vitals { margin-top: 4px; font-size: 13px; color: var(--muted); }
+.teams { display: flex; gap: 4px; margin-top: 6px; }
+.teams i { width: 10px; height: 10px; border-radius: 99px; display: inline-block; opacity: 0.35; }
+.teams i.up { opacity: 1; }
+.end {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 12, 8, 0.72);
+  padding: 16px;
+}
+.end[hidden] { display: none; }
+.end .card { width: min(420px, 100%); text-align: center; }
+.pick {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 12, 8, 0.72);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.pick[hidden] { display: none; }
+.pick .card { width: min(520px, 100%); }
+.heroes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.heroes button { min-height: 92px; text-align: left; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .bottombar { flex-direction: row; align-items: flex-end; }
+  .abilities, .orders, .shop { flex: 1; }
+  .minimap { width: 84px; height: 84px; }
+}
