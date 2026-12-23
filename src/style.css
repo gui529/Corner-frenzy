@@ -195,14 +195,39 @@ button.attack { background: #6d2420; border-color: #ff8d7a; }
 .heroes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .heroes button { min-height: 92px; text-align: left; }
 @media (max-width: 700px) {
-  .console { flex-wrap: wrap; bottom: calc(108px + var(--safe-b)); }
-  .hero-panel { order: 3; flex: 1 1 100%; }
-  .command { width: min(62vw, 280px); }
-  .minimap { width: 72px; height: 72px; }
-  .shop { padding-bottom: calc(6px + var(--safe-b)); }
+  html:not(.force-landscape) .console { flex-wrap: wrap; bottom: calc(108px + var(--safe-b)); }
+  html:not(.force-landscape) .hero-panel { order: 3; flex: 1 1 100%; }
+  html:not(.force-landscape) .command { width: min(62vw, 280px); }
+  html:not(.force-landscape) .minimap { width: 72px; height: 72px; }
+  html:not(.force-landscape) .shop { padding-bottom: calc(6px + var(--safe-b)); }
 }
 @media (orientation: landscape) and (max-height: 500px) {
   .console { bottom: calc(48px + var(--safe-b)); }
   .minimap { width: 72px; height: 72px; }
   .hero-panel img { width: 40px; height: 40px; }
 }
+html.force-landscape,
+html.force-landscape body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+html.force-landscape #app {
+  position: fixed;
+  top: 0;
+  left: 100dvw;
+  width: 100dvh;
+  height: 100dvw;
+  transform: rotate(90deg);
+  transform-origin: top left;
+  overflow: hidden;
+}
+html.force-landscape .screen {
+  height: 100%;
+  min-height: 100%;
+}
+html.force-landscape .console { bottom: calc(48px + var(--safe-b)); }
+html.force-landscape .minimap { width: 72px; height: 72px; }
+html.force-landscape .hero-panel img { width: 40px; height: 40px; }
+html.force-landscape .command { width: min(42vw, 340px); }
+html.force-landscape .hint { max-width: min(56vw, 420px); }
