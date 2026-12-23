@@ -1,4 +1,4 @@
-import { CORNER_NAMES, HEROES, HERO_COST, ITEMS, RACES, TEAM_COLORS, TIER_COST, type HeroId, type ItemId, type RaceId } from "../shared/data";
+import { CORNER_NAMES, HEROES, HERO_COST, ITEMS, RACES, SPELL_CD, SPELL_COST, TEAM_COLORS, TIER_COST, spellRange, type HeroId, type ItemId, type RaceId } from "../shared/data";
 import { Match } from "../shared/sim";
 import type { ClientMsg, ServerMsg, Snapshot } from "../shared/protocol";
 import { loadAtlas } from "./assets";
@@ -22,6 +22,30 @@ let acc = 0;
 let status = "Connecting…";
 let hudKey = "";
 let techOpen = false;
+let aiming: {
+  kind: "cast" | "attack";
+  slot: 0 | 1 | 2;
+  pointer: number;
+  startX: number;
+  startY: number;
+  dragged: boolean;
+} | null = null;
+
+const POWER_ICON: Record<string, string> = {
+  Cinderbolt: `<svg viewBox="0 0 32 32"><path d="M18 3 8 18h7l-1 11 12-17h-8z"/></svg>`,
+  "Fire Nova": `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="5"/><path d="M16 4v5M16 23v5M4 16h5M23 16h5M7 7l3.5 3.5M21.5 21.5 25 25M25 7l-3.5 3.5M7 25l3.5-3.5"/></svg>`,
+  "Ash Guard": `<svg viewBox="0 0 32 32"><path d="M16 4 6 8v8c0 7 4.5 11 10 13 5.5-2 10-6 10-13V8z"/></svg>`,
+  Lunge: `<svg viewBox="0 0 32 32"><path d="M6 26 22 10M14 8h10v10"/></svg>`,
+  Venom: `<svg viewBox="0 0 32 32"><path d="M16 4c6 8 9 12 9 17a9 9 0 1 1-18 0c0-5 3-9 9-17z"/></svg>`,
+  Fade: `<svg viewBox="0 0 32 32"><path d="M8 16h16M18 10l6 6-6 6M6 10v12"/></svg>`,
+  Mend: `<svg viewBox="0 0 32 32"><path d="M16 6v20M6 16h20"/></svg>`,
+  Root: `<svg viewBox="0 0 32 32"><path d="M16 6v12M16 18c-4 2-6 6-6 9M16 18c4 2 6 6 6 9M10 12h12"/></svg>`,
+  Bloom: `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="3"/><path d="M16 5c3 4 3 7 0 9-3-2-3-5 0-9zM16 27c3-4 3-7 0-9-3 2-3 5 0 9zM5 16c4-3 7-3 9 0-2 3-5 3-9 0zM27 16c-4-3-7-3-9 0 2 3 5 3 9 0z"/></svg>`,
+  Quake: `<svg viewBox="0 0 32 32"><path d="M4 20h6l3-8 4 14 3-10h8"/></svg>`,
+  Challenge: `<svg viewBox="0 0 32 32"><path d="M8 12h10l6-5v18l-6-5H8z"/></svg>`,
+  Fortify: `<svg viewBox="0 0 32 32"><path d="M7 26V12l4-4 5 4 5-4 4 4v14H7z"/></svg>`,
+};
+const ATTACK_ICON = `<svg viewBox="0 0 32 32"><path d="M7 25 20 8l4 4L11 29H7zM18 6l8 8"/></svg>`;
 
 function send(msg: ClientMsg): void {
   if (local) {
@@ -187,7 +211,7 @@ function renderGameShell(): void {
         <div class="pill"><b id="gold">0</b> gold · <span id="meta">Tier 0</span><div class="teams" id="teams"></div></div>
       </div>
       <div class="banner" id="banner"></div>
-      <div class="hint" id="hint">Hold the left stick to move. Tap an enemy to attack.</div>
+      <div class="hint" id="hint">Hold the stick to move. Tap a power to cast, or drag it to aim.</div>
       <canvas class="minimap" id="minimap" width="108" height="108"></canvas>
       <div class="stick" id="stick"><i id="knob"></i></div>
       <div class="hero-panel">
@@ -207,8 +231,9 @@ function renderGameShell(): void {
       </div>
       <div class="skills">
         <div class="abilities" id="abilities"></div>
-        <button class="attack" id="attack">Attack</button>
+        <button class="attack" id="attack" aria-label="Attack">${ATTACK_ICON}</button>
       </div>
+      <button class="cancel" id="cancel" hidden aria-label="Cancel">✕</button>
       <div class="shop" id="shop" hidden></div>
       <div class="pick" id="pick" hidden></div>
       <div class="end" id="end" hidden></div>
@@ -218,7 +243,12 @@ function renderGameShell(): void {
   canvas.addEventListener("pointerdown", onPointer);
   document.querySelector("#minimap")!.addEventListener("pointerdown", (ev) => onMinimap(ev as PointerEvent));
   bindStick();
-  document.querySelector("#attack")!.addEventListener("click", attackNearest);
+  bindAttack();
+  document.querySelector("#cancel")!.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    endAim(true);
+  });
   document.querySelector("#shop-toggle")!.addEventListener("click", () => {
     const shop = document.querySelector<HTMLDivElement>("#shop");
     if (!shop) return;
@@ -239,7 +269,7 @@ function renderGameShell(): void {
   document.querySelector("#rally")!.addEventListener("click", () => {
     rallyMode = !rallyMode;
     clearArm();
-    (document.querySelector("#rally") as HTMLButtonElement).textContent = rallyMode ? "Tap map" : "Rally";
+    document.querySelector("#rally")?.classList.toggle("armed", rallyMode);
     if (rallyMode) setHint("Rally: tap where new units should attack-move.");
   });
   document.querySelector("#tech")!.addEventListener("click", openTech);
@@ -252,7 +282,7 @@ function arm(mode: "attack" | "move" | "army" | "cast", hint: string): void {
   armed = mode;
   rallyMode = false;
   const rally = document.querySelector("#rally");
-  if (rally) rally.textContent = "Rally";
+  rally?.classList.remove("armed");
   document.querySelectorAll(".orders button, .abilities button, .attack").forEach((btn) => btn.classList.remove("armed"));
   const id = mode === "cast" ? `[data-cast="${castSlot}"]` : `#${mode}`;
   document.querySelector(id)?.classList.add("armed");
@@ -334,6 +364,213 @@ function bindStick(): void {
   };
   stick.addEventListener("pointerup", end);
   stick.addEventListener("pointercancel", end);
+}
+
+function heroUnit(): Snapshot["units"][number] | undefined {
+  return snap?.units.find((u) => u.owner === snap!.you && u.kind === "hero");
+}
+
+function overEl(el: HTMLElement, ev: PointerEvent): boolean {
+  const p = pointerOn(el, ev.clientX, ev.clientY);
+  return p.x >= 0 && p.y >= 0 && p.x <= el.clientWidth && p.y <= el.clientHeight;
+}
+
+function worldFromEvent(ev: PointerEvent): { x: number; y: number } | null {
+  const canvas = document.querySelector<HTMLCanvasElement>("#view");
+  if (!canvas || !renderer) return null;
+  const local = pointerOn(canvas, ev.clientX, ev.clientY);
+  return renderer.screenToWorld(canvas, local.x, local.y);
+}
+
+function paintPowers(): void {
+  if (!snap?.hero) return;
+  const me = heroUnit();
+  document.querySelectorAll<HTMLButtonElement>("[data-cast]").forEach((btn, i) => {
+    const slot = i as 0 | 1 | 2;
+    const left = snap!.cds[slot] ?? 0;
+    const cd = btn.querySelector<HTMLElement>(".cd");
+    btn.style.setProperty("--cd", String(left > 0 ? left / SPELL_CD[slot] : 0));
+    btn.classList.toggle("cooling", left > 0);
+    btn.classList.toggle("dry", !!me && me.mana < SPELL_COST[slot]);
+    if (cd) cd.textContent = left > 0 ? String(Math.ceil(left)) : "";
+  });
+}
+
+function showCancel(on: boolean): void {
+  const cancel = document.querySelector<HTMLButtonElement>("#cancel");
+  if (cancel) cancel.hidden = !on;
+}
+
+function clearAimDraw(): void {
+  if (renderer) renderer.aim = null;
+  showCancel(false);
+  document.querySelectorAll(".abilities button, .attack").forEach((btn) => btn.classList.remove("armed"));
+}
+
+function endAim(cancel: boolean): void {
+  aiming = null;
+  clearAimDraw();
+  if (cancel) setHint("Cancelled.");
+}
+
+function updateAim(ev: PointerEvent): void {
+  if (!aiming || !snap?.hero || !renderer) return;
+  const me = heroUnit();
+  if (!me) return;
+  const moved = Math.hypot(ev.clientX - aiming.startX, ev.clientY - aiming.startY);
+  if (moved > 14) aiming.dragged = true;
+  const world = worldFromEvent(ev);
+  if (!world) return;
+  const hero = HEROES[snap.hero];
+  if (aiming.kind === "attack") {
+    renderer.aim = { x: world.x, y: world.y, range: Math.max(hero.acquire, hero.range + 40), tone: "attack" };
+    return;
+  }
+  const aim = hero.aim[aiming.slot];
+  const range = spellRange(snap.hero, aiming.slot);
+  if (aim === "none") {
+    renderer.aim = { x: me.x, y: me.y, range, tone: "self" };
+    return;
+  }
+  const hit = pickUnit(world.x, world.y);
+  const team = Math.floor(snap.you / 2);
+  const valid = hit && (aim === "enemy" ? hit.team !== team : hit.team === team) ? hit : undefined;
+  renderer.aim = { x: valid?.x ?? world.x, y: valid?.y ?? world.y, range, tone: aim };
+}
+
+function nearestValid(aim: "enemy" | "ally", fromX: number, fromY: number, maxDist: number): Snapshot["units"][number] | undefined {
+  if (!snap) return undefined;
+  const team = Math.floor(snap.you / 2);
+  return snap.units
+    .filter((u) => (aim === "enemy" ? u.team !== team : u.team === team))
+    .sort((a, b) => Math.hypot(a.x - fromX, a.y - fromY) - Math.hypot(b.x - fromX, b.y - fromY))
+    .find((u) => Math.hypot(u.x - fromX, u.y - fromY) <= maxDist);
+}
+
+function releaseAim(ev: PointerEvent): void {
+  if (!aiming || !snap?.hero) {
+    endAim(false);
+    return;
+  }
+  const me = heroUnit();
+  const hero = HEROES[snap.hero];
+  const button = aiming.kind === "attack"
+    ? document.querySelector<HTMLElement>("#attack")
+    : document.querySelector<HTMLElement>(`[data-cast="${aiming.slot}"]`);
+  const cancel = document.querySelector<HTMLElement>("#cancel");
+  const dragged = aiming.dragged;
+  const kind = aiming.kind;
+  const slot = aiming.slot;
+  const backOnButton = !!button && overEl(button, ev);
+  const onCancel = !!cancel && !cancel.hidden && overEl(cancel, ev);
+  aiming = null;
+  clearAimDraw();
+  if (!me || onCancel || (dragged && backOnButton)) {
+    setHint("Cancelled.");
+    return;
+  }
+  if (kind === "attack") {
+    if (!dragged) {
+      attackNearest();
+      return;
+    }
+    const world = worldFromEvent(ev);
+    if (!world) return;
+    const hit = pickUnit(world.x, world.y);
+    const team = Math.floor(snap.you / 2);
+    const hall = snap.buildings.find((b) => b.kind === "barracks" && b.alive && Math.hypot(b.x - world.x, b.y - world.y) < 58);
+    if (hit && hit.team !== team) {
+      send({ t: "attack", id: hit.id });
+      setHint("Attacking that enemy.");
+    } else if (hall && hall.team !== team) {
+      send({ t: "attackHall", id: hall.id });
+      setHint("Attacking that barracks.");
+    } else {
+      send({ t: "order", who: "hero", kind: "attackMove", x: world.x, y: world.y });
+      setHint("Attack-moving there.");
+    }
+    return;
+  }
+  if (hero.aim[slot] === "none") {
+    send({ t: "cast", slot, x: me.x, y: me.y });
+    setHint(hero.tips[slot]);
+    return;
+  }
+  const world = worldFromEvent(ev) ?? { x: me.x, y: me.y };
+  const aim = hero.aim[slot];
+  let target = dragged ? nearestValid(aim, world.x, world.y, 78) : nearestValid(aim, me.x, me.y, spellRange(snap.hero, slot));
+  if (!target && !dragged) target = nearestValid(aim, me.x, me.y, 900);
+  if (!target) {
+    setHint(aim === "ally" ? "No ally to cast on." : "No enemy to cast on.");
+    return;
+  }
+  send({ t: "cast", slot, x: target.x, y: target.y, id: target.id });
+  setHint(hero.tips[slot]);
+}
+
+function bindPower(btn: HTMLButtonElement): void {
+  btn.addEventListener("pointerdown", (ev) => {
+    if (!snap?.hero) return;
+    const me = heroUnit();
+    const slot = Number(btn.dataset.cast) as 0 | 1 | 2;
+    if (!me) {
+      setHint("Your hero is down.");
+      return;
+    }
+    if ((snap.cds[slot] ?? 0) > 0) {
+      setHint("That power is still cooling down.");
+      return;
+    }
+    if (me.mana < SPELL_COST[slot]) {
+      setHint("Not enough mana.");
+      return;
+    }
+    aiming = { kind: "cast", slot, pointer: ev.pointerId, startX: ev.clientX, startY: ev.clientY, dragged: false };
+    btn.classList.add("armed");
+    btn.setPointerCapture(ev.pointerId);
+    showCancel(true);
+    updateAim(ev);
+    setHint("Release to cast. Drag to aim, or drop on the X to cancel.");
+    ev.preventDefault();
+    ev.stopPropagation();
+  });
+  btn.addEventListener("pointermove", (ev) => {
+    if (!aiming || aiming.pointer !== ev.pointerId || aiming.kind !== "cast") return;
+    updateAim(ev);
+  });
+  const finish = (ev: PointerEvent) => {
+    if (!aiming || aiming.pointer !== ev.pointerId || aiming.kind !== "cast") return;
+    releaseAim(ev);
+  };
+  btn.addEventListener("pointerup", finish);
+  btn.addEventListener("pointercancel", () => endAim(true));
+}
+
+function bindAttack(): void {
+  const btn = document.querySelector<HTMLButtonElement>("#attack");
+  if (!btn) return;
+  btn.addEventListener("pointerdown", (ev) => {
+    if (!heroUnit()) {
+      setHint("Your hero is down.");
+      return;
+    }
+    aiming = { kind: "attack", slot: 0, pointer: ev.pointerId, startX: ev.clientX, startY: ev.clientY, dragged: false };
+    btn.classList.add("armed");
+    btn.setPointerCapture(ev.pointerId);
+    showCancel(true);
+    updateAim(ev);
+    setHint("Release to attack the nearest enemy. Drag to choose a target.");
+    ev.preventDefault();
+  });
+  btn.addEventListener("pointermove", (ev) => {
+    if (!aiming || aiming.pointer !== ev.pointerId || aiming.kind !== "attack") return;
+    updateAim(ev);
+  });
+  btn.addEventListener("pointerup", (ev) => {
+    if (!aiming || aiming.pointer !== ev.pointerId || aiming.kind !== "attack") return;
+    releaseAim(ev);
+  });
+  btn.addEventListener("pointercancel", () => endAim(true));
 }
 
 function attackNearest(): void {
@@ -433,36 +670,17 @@ function syncHud(): void {
 
   const key = `${snap.hero ?? ""}|${snap.phase}`;
   if (key === hudKey) {
-    const hero = snap.hero ? HEROES[snap.hero] : null;
-    if (hero) {
-      document.querySelectorAll<HTMLButtonElement>("[data-cast]").forEach((btn, i) => {
-        const small = btn.querySelector("small");
-        if (small) small.textContent = snap!.cds[i] > 0 ? `${snap!.cds[i].toFixed(0)}s` : "Ready";
-      });
-    }
+    paintPowers();
     return;
   }
   hudKey = key;
   const hero = snap.hero ? HEROES[snap.hero] : null;
   const abilities = document.querySelector("#abilities")!;
   abilities.innerHTML = hero
-    ? hero.abilities.map((name, i) => `<button data-cast="${i}"><span>${name}</span><small>Ready</small></button>`).join("")
+    ? hero.abilities.map((name, i) => `<button data-cast="${i}" aria-label="${name}">${POWER_ICON[name] ?? ""}<i class="sweep"></i><b class="cd"></b></button>`).join("")
     : "";
-  abilities.querySelectorAll<HTMLButtonElement>("[data-cast]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const me = snap?.units.find((u) => u.owner === snap!.you && u.kind === "hero");
-      const hero = snap?.hero ? HEROES[snap.hero] : null;
-      if (!me || !hero) return;
-      const slot = Number(btn.dataset.cast) as 0 | 1 | 2;
-      if (hero.aim[slot] === "none") {
-        send({ t: "cast", slot, x: me.x, y: me.y });
-        setHint(hero.tips[slot]);
-        return;
-      }
-      castSlot = slot;
-      arm("cast", hero.tips[slot]);
-    });
-  });
+  abilities.querySelectorAll<HTMLButtonElement>("[data-cast]").forEach((btn) => bindPower(btn));
+  paintPowers();
 
   const shop = document.querySelector("#shop")!;
   shop.innerHTML = (Object.keys(ITEMS) as ItemId[])
@@ -528,7 +746,7 @@ function issueAt(x: number, y: number): void {
     send({ t: "rally", x, y });
     rallyMode = false;
     const btn = document.querySelector("#rally");
-    if (btn) btn.textContent = "Rally";
+    btn?.classList.remove("armed");
     setHint("New units will attack-move to the rally point.");
     return;
   }

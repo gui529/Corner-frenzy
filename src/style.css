@@ -79,7 +79,7 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; touch-act
 .shop {
   left: 150px;
   right: 220px;
-  bottom: calc(54px + var(--safe-b));
+  bottom: calc(62px + var(--safe-b));
   overflow-x: auto;
   pointer-events: auto;
 }
@@ -153,33 +153,55 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; touch-act
   z-index: 3;
 }
 .orders button {
-  min-height: 36px;
-  min-width: 52px;
-  padding: 0 8px;
-  border-radius: 999px;
-  font-size: 12px;
-  background: rgba(12, 18, 24, 0.72);
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  min-height: 46px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #7fd0ff;
+  background: radial-gradient(circle at 35% 28%, #2d5570, #101820 74%);
+  box-shadow: 0 0 0 2px rgba(8, 20, 32, 0.8);
+  font-size: 10px;
+  line-height: 1;
 }
 .skills {
   position: absolute;
   right: calc(8px + var(--safe-r));
   bottom: calc(8px + var(--safe-b));
-  width: 210px;
-  height: 196px;
+  width: 228px;
+  height: 214px;
   z-index: 3;
   pointer-events: none;
+}
+.skills .attack,
+.abilities button {
+  touch-action: none;
+  border: 2px solid #d7f3ff;
+  box-shadow: 0 0 0 3px rgba(8, 20, 32, 0.88), 0 0 0 5px #4eb4ef;
+  background: radial-gradient(circle at 35% 28%, #3f7ea0, #122433 74%);
 }
 .skills .attack {
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 84px;
-  height: 84px;
+  width: 92px;
+  height: 92px;
+  min-height: 92px;
+  padding: 0;
   border-radius: 50%;
-  border: 3px solid #7fd0ff;
-  background: radial-gradient(circle at 35% 30%, #3d6f8c, #163044 70%);
-  font-size: 13px;
   pointer-events: auto;
+}
+.skills .attack svg,
+.abilities button svg {
+  width: 34px;
+  height: 34px;
+  fill: none;
+  stroke: #f4fbff;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
 }
 .abilities {
   position: absolute;
@@ -188,20 +210,54 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; touch-act
 }
 .abilities button {
   position: absolute;
-  width: 58px;
-  height: 58px;
-  min-height: 58px;
-  padding: 4px;
+  width: 64px;
+  height: 64px;
+  min-height: 64px;
+  padding: 0;
   border-radius: 50%;
-  border: 2px solid #7fd0ff;
-  background: rgba(10, 22, 32, 0.82);
-  font-size: 10px;
-  line-height: 1.05;
+  overflow: hidden;
   pointer-events: auto;
 }
-.abilities button:nth-child(1) { right: 92px; bottom: 8px; }
-.abilities button:nth-child(2) { right: 78px; bottom: 78px; }
-.abilities button:nth-child(3) { right: 8px; bottom: 96px; }
+.abilities button svg { width: 28px; height: 28px; }
+.abilities button .sweep,
+.abilities button .cd {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.abilities button .sweep {
+  background: conic-gradient(rgba(4, 10, 16, 0.78) calc(var(--cd, 0) * 1turn), transparent 0);
+}
+.abilities button .cd {
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
+}
+.abilities button.cooling svg,
+.abilities button.dry svg { opacity: 0.35; }
+.abilities button:nth-child(1) { right: 100px; bottom: 10px; }
+.abilities button:nth-child(2) { right: 86px; bottom: 86px; }
+.abilities button:nth-child(3) { right: 10px; bottom: 104px; }
+.cancel {
+  position: absolute;
+  right: calc(176px + var(--safe-r));
+  bottom: calc(176px + var(--safe-b));
+  width: 48px;
+  height: 48px;
+  min-height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #ff8d7a;
+  background: rgba(40, 12, 12, 0.88);
+  color: #ffd2cb;
+  font-size: 22px;
+  z-index: 4;
+}
+.cancel[hidden] { display: none; }
 .hero-panel img {
   width: 52px;
   height: 52px;
@@ -210,12 +266,24 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; touch-act
   border: 1px solid #6d6250;
 }
 .abilities button small { display: block; color: var(--muted); font-size: 9px; }
-.shop button { flex: 0 0 auto; min-width: 108px; }
+.shop button {
+  flex: 0 0 auto;
+  width: 68px;
+  height: 68px;
+  min-width: 68px;
+  min-height: 68px;
+  padding: 4px;
+  border-radius: 50%;
+  border: 2px solid #7fd0ff;
+  background: radial-gradient(circle at 35% 28%, #2d5570, #101820 74%);
+  font-size: 10px;
+  line-height: 1.05;
+}
 button.armed { outline: 2px solid #ffe08a; }
 .banner {
   position: absolute;
   left: 50%;
-  top: 22%;
+  top: 38%;
   transform: translateX(-50%);
   background: var(--panel);
   border: 1px solid var(--line);
@@ -271,6 +339,12 @@ button.attack { color: #f4efe2; }
   .minimap { width: 72px; height: 72px; }
   .hero-panel img { width: 36px; height: 36px; }
   .hero-panel { left: calc(84px + var(--safe-l)); }
+  .skills .attack { width: 78px; height: 78px; min-height: 78px; }
+  .abilities button { width: 54px; height: 54px; min-height: 54px; }
+  .abilities button:nth-child(1) { right: 86px; bottom: 8px; }
+  .abilities button:nth-child(2) { right: 74px; bottom: 72px; }
+  .abilities button:nth-child(3) { right: 8px; bottom: 88px; }
+  .orders button { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
 }
 html.force-landscape,
 html.force-landscape body {

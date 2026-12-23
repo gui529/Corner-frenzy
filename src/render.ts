@@ -11,6 +11,7 @@ export class Renderer {
   scale = 1;
   viewW = 800;
   viewH = 600;
+  aim: { x: number; y: number; range: number; tone: "enemy" | "ally" | "self" | "attack" } | null = null;
 
   constructor(private atlas: Atlas) {
     this.terrain = document.createElement("canvas");
@@ -163,6 +164,28 @@ export class Renderer {
     }
     drawables.sort((a, b) => a.y - b.y);
     for (const d of drawables) d.draw();
+    if (this.aim && snap) {
+      const hero = snap.units.find((u) => u.owner === snap.you && u.kind === "hero");
+      if (hero) {
+        const tone = this.aim.tone === "ally" || this.aim.tone === "self" ? "rgba(120, 220, 160, 0.9)" : this.aim.tone === "attack" ? "rgba(255, 210, 120, 0.9)" : "rgba(120, 200, 255, 0.95)";
+        ctx.strokeStyle = tone;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(hero.x, hero.y, this.aim.range, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = this.aim.tone === "ally" || this.aim.tone === "self" ? "rgba(120, 220, 160, 0.12)" : "rgba(80, 170, 255, 0.1)";
+        ctx.fill();
+        if (this.aim.tone !== "self") {
+          ctx.beginPath();
+          ctx.moveTo(hero.x, hero.y);
+          ctx.lineTo(this.aim.x, this.aim.y);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(this.aim.x, this.aim.y, 16, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    }
     ctx.restore();
   }
 

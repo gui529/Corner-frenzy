@@ -26,6 +26,20 @@ export const RACES: Record<RaceId, { name: string; blurb: string; hall: string; 
 export type AttackType = "normal" | "pierce" | "hero" | "spell";
 export type CastAim = "none" | "enemy" | "ally";
 
+export const SPELL_COST: [number, number, number] = [40, 70, 55];
+export const SPELL_CD: [number, number, number] = [6, 8, 6];
+
+export function spellRange(hero: HeroId, slot: 0 | 1 | 2): number {
+  const aim = HEROES[hero].aim[slot];
+  if (aim === "ally") return 220;
+  if (aim === "enemy") return slot === 0 && hero === "shade" ? 210 : 240;
+  if (hero === "ember" && slot === 1) return 130;
+  if (hero === "grove" && slot === 2) return 150;
+  if (hero === "iron" && slot === 0) return 110;
+  if (hero === "iron" && slot === 1) return 160;
+  return 72;
+}
+
 export const HEROES: Record<HeroId, {
   name: string;
   role: string;

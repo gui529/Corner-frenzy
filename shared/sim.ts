@@ -6,6 +6,8 @@ import {
   ITEMS,
   RACES,
   SPAWN_EVERY,
+  SPELL_CD,
+  SPELL_COST,
   START_GOLD,
   TICK_HZ,
   TIER_COST,
@@ -13,6 +15,7 @@ import {
   WORLD,
   armorFactor,
   attackVsArmor,
+  spellRange,
   unitSprite,
   unitStats,
   type AttackType,
@@ -458,7 +461,7 @@ export class Match {
     const slot = hero.castSlot;
     if (slot !== 0 && slot !== 1 && slot !== 2) return;
     const aim = HEROES[p.hero].aim[slot];
-    const range = slot === 0 && p.hero === "shade" ? 210 : 240;
+    const range = spellRange(p.hero, slot);
     if (aim === "enemy") {
       const foe = this.units.find((u) => u.id === hero.castId && !u.dead && u.team !== p.team) ?? this.nearestEnemy(hero, range);
       if (!foe) {
@@ -490,13 +493,12 @@ export class Match {
 
   private finishCast(p: PlayerState, hero: Ent, slot: 0 | 1 | 2): void {
     const cds = this.cds.get(p.slot)!;
-    const costs = [40, 70, 55];
-    if (cds[slot] > 0 || hero.mana < costs[slot]) {
+    if (cds[slot] > 0 || hero.mana < SPELL_COST[slot]) {
       hero.castSlot = -1;
       return;
     }
-    hero.mana -= costs[slot];
-    cds[slot] = slot === 1 ? 8 : 6;
+    hero.mana -= SPELL_COST[slot];
+    cds[slot] = SPELL_CD[slot];
     const foe = this.units.find((u) => u.id === hero.castId && !u.dead && u.team !== p.team);
     const ally = this.units.find((u) => u.id === hero.castId && !u.dead && u.team === p.team);
     hero.castSlot = -1;
