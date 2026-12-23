@@ -190,25 +190,26 @@ function renderGameShell(): void {
       <div class="hint" id="hint">Hold the left stick to move. Tap an enemy to attack.</div>
       <canvas class="minimap" id="minimap" width="108" height="108"></canvas>
       <div class="stick" id="stick"><i id="knob"></i></div>
-      <div class="console">
-        <div class="hero-panel">
-          <img id="portrait" alt="" />
-          <div>
-            <b id="hero-name">Hero</b>
-            <div class="vitals" id="vitals">Choose a hero</div>
-          </div>
-        </div>
-        <div class="command">
-          <button class="attack" id="attack">Attack</button>
-          <button id="stop">Stop</button>
-          <button id="hold">Hold</button>
-          <button id="army">Army</button>
-          <button id="rally">Rally</button>
-          <button id="tech">Tech</button>
-          <div class="abilities" id="abilities"></div>
+      <div class="hero-panel">
+        <img id="portrait" alt="" />
+        <div>
+          <b id="hero-name">Hero</b>
+          <div class="vitals" id="vitals">Choose a hero</div>
         </div>
       </div>
-      <div class="shop" id="shop"></div>
+      <div class="orders">
+        <button id="stop">Stop</button>
+        <button id="hold">Hold</button>
+        <button id="army">Army</button>
+        <button id="rally">Rally</button>
+        <button id="tech">Tech</button>
+        <button id="shop-toggle">Shop</button>
+      </div>
+      <div class="skills">
+        <div class="abilities" id="abilities"></div>
+        <button class="attack" id="attack">Attack</button>
+      </div>
+      <div class="shop" id="shop" hidden></div>
       <div class="pick" id="pick" hidden></div>
       <div class="end" id="end" hidden></div>
     </div>`;
@@ -217,7 +218,12 @@ function renderGameShell(): void {
   canvas.addEventListener("pointerdown", onPointer);
   document.querySelector("#minimap")!.addEventListener("pointerdown", (ev) => onMinimap(ev as PointerEvent));
   bindStick();
-  document.querySelector("#attack")!.addEventListener("click", () => arm("attack", "Attack: tap an enemy, a barracks, or the ground to attack-move."));
+  document.querySelector("#attack")!.addEventListener("click", attackNearest);
+  document.querySelector("#shop-toggle")!.addEventListener("click", () => {
+    const shop = document.querySelector<HTMLDivElement>("#shop");
+    if (!shop) return;
+    shop.hidden = !shop.hidden;
+  });
   document.querySelector("#stop")!.addEventListener("click", () => {
     send({ t: "steer", x: 0, y: 0 });
     send({ t: "order", who: armed === "army" ? "army" : "hero", kind: "stop" });
@@ -247,7 +253,7 @@ function arm(mode: "attack" | "move" | "army" | "cast", hint: string): void {
   rallyMode = false;
   const rally = document.querySelector("#rally");
   if (rally) rally.textContent = "Rally";
-  document.querySelectorAll(".command button").forEach((btn) => btn.classList.remove("armed"));
+  document.querySelectorAll(".orders button, .abilities button, .attack").forEach((btn) => btn.classList.remove("armed"));
   const id = mode === "cast" ? `[data-cast="${castSlot}"]` : `#${mode}`;
   document.querySelector(id)?.classList.add("armed");
   setHint(hint);
@@ -255,7 +261,7 @@ function arm(mode: "attack" | "move" | "army" | "cast", hint: string): void {
 
 function clearArm(): void {
   armed = null;
-  document.querySelectorAll(".command button").forEach((btn) => btn.classList.remove("armed"));
+  document.querySelectorAll(".orders button, .abilities button, .attack").forEach((btn) => btn.classList.remove("armed"));
 }
 
 const keys = new Set<string>();
@@ -328,6 +334,30 @@ function bindStick(): void {
   };
   stick.addEventListener("pointerup", end);
   stick.addEventListener("pointercancel", end);
+}
+
+function attackNearest(): void {
+  if (!snap) return;
+  const me = snap.units.find((u) => u.owner === snap!.you && u.kind === "hero");
+  if (!me) return;
+  const team = Math.floor(snap.you / 2);
+  const foe = snap.units
+    .filter((u) => u.team !== team)
+    .sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0];
+  if (foe) {
+    send({ t: "attack", id: foe.id });
+    setHint("Attacking the nearest enemy.");
+    return;
+  }
+  const hall = snap.buildings
+    .filter((b) => b.kind === "barracks" && b.alive && b.team !== team)
+    .sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0];
+  if (hall) {
+    send({ t: "attackHall", id: hall.id });
+    setHint("Attacking the nearest barracks.");
+    return;
+  }
+  setHint("No enemy in sight.");
 }
 
 function onKey(ev: KeyboardEvent): void {
@@ -416,7 +446,7 @@ function syncHud(): void {
   const hero = snap.hero ? HEROES[snap.hero] : null;
   const abilities = document.querySelector("#abilities")!;
   abilities.innerHTML = hero
-    ? hero.abilities.map((name, i) => `<button data-cast="${i}">${name}<br /><small>Ready</small></button>`).join("")
+    ? hero.abilities.map((name, i) => `<button data-cast="${i}"><span>${name}</span><small>Ready</small></button>`).join("")
     : "";
   abilities.querySelectorAll<HTMLButtonElement>("[data-cast]").forEach((btn) => {
     btn.addEventListener("click", () => {
