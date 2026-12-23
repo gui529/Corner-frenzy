@@ -107,6 +107,7 @@ export class WorldView {
         let model = this.units.get(u.id);
         if (!model) {
           model = buildCharacter(u.sprite, TEAM_COLORS[u.owner] ?? "#ffffff");
+          model.rotation.y = 0;
           this.units.set(u.id, model);
           this.scene.add(model);
         }
