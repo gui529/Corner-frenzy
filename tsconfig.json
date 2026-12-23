@@ -9,5 +9,5 @@
     "lib": ["ES2022", "DOM"],
     "types": ["vite/client"]
   },
-  "include": ["src", "shared", "server"]
+  "include": ["src", "shared", "server", "scripts/orders-test.ts"]
 }

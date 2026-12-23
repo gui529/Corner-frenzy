@@ -7,7 +7,8 @@
     "dev": "concurrently -k \"tsx watch server/index.ts\" \"vite --host 127.0.0.1 --port 43173\"",
     "build": "vite build",
     "start": "tsx server/index.ts",
-    "sprites": "python3 scripts/extract_sprites.py"
+    "sprites": "python3 scripts/extract_sprites.py",
+    "test": "tsx scripts/orders-test.ts"
   },
   "engines": {
     "node": ">=22"

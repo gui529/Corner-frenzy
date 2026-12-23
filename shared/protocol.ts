@@ -11,6 +11,8 @@ export type ClientMsg =
   | { t: "move"; x: number; y: number }
   | { t: "attack"; id: number }
   | { t: "attackHall"; id: string }
+  | { t: "smart"; who: "hero" | "army"; x: number; y: number; id?: number; hall?: string }
+  | { t: "order"; who: "hero" | "army"; kind: "move" | "attackMove" | "stop" | "hold"; x?: number; y?: number; id?: number; hall?: string }
   | { t: "cast"; slot: 0 | 1 | 2; x: number; y: number; id?: number }
   | { t: "rally"; x: number; y: number }
   | { t: "buy"; item: ItemId }
@@ -60,6 +62,11 @@ export interface SnapFx {
   life: number;
 }
 
+export interface SnapShot {
+  x: number;
+  y: number;
+}
+
 export interface Snapshot {
   t: "snap";
   time: number;
@@ -79,8 +86,12 @@ export interface Snapshot {
   cds: [number, number, number];
   focus: number;
   focusHall: string;
+  order: string;
+  markX: number;
+  markY: number;
   units: SnapUnit[];
   buildings: SnapBuilding[];
+  shots: SnapShot[];
   fx: SnapFx[];
   winner: number | null;
   message: string;

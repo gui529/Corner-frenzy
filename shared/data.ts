@@ -23,6 +23,9 @@ export const RACES: Record<RaceId, { name: string; blurb: string; hall: string; 
   bulwark: { name: "Bulwark", blurb: "Slow, heavy hitters.", hall: "hall_orc", tiers: ["unit_grunt", "unit_tauren", "unit_tauren"] },
 };
 
+export type AttackType = "normal" | "pierce" | "hero" | "spell";
+export type CastAim = "none" | "enemy" | "ally";
+
 export const HEROES: Record<HeroId, {
   name: string;
   role: string;
@@ -32,7 +35,12 @@ export const HEROES: Record<HeroId, {
   speed: number;
   range: number;
   damage: number;
+  armor: number;
+  cooldown: number;
+  acquire: number;
+  attack: AttackType;
   abilities: [string, string, string];
+  aim: [CastAim, CastAim, CastAim];
   tips: [string, string, string];
 }> = {
   ember: {
@@ -44,8 +52,13 @@ export const HEROES: Record<HeroId, {
     speed: 112,
     range: 52,
     damage: 26,
+    armor: 3,
+    cooldown: 1.4,
+    acquire: 190,
+    attack: "hero",
     abilities: ["Cinderbolt", "Fire Nova", "Ash Guard"],
-    tips: ["Bolt a single foe.", "Burn units around you.", "Shield yourself."],
+    aim: ["enemy", "none", "none"],
+    tips: ["Tap an enemy to bolt them.", "Burn units around you.", "Shield yourself."],
   },
   shade: {
     name: "Dusk Shade",
@@ -56,8 +69,13 @@ export const HEROES: Record<HeroId, {
     speed: 132,
     range: 30,
     damage: 38,
+    armor: 3,
+    cooldown: 1.15,
+    acquire: 180,
+    attack: "hero",
     abilities: ["Lunge", "Venom", "Fade"],
-    tips: ["Dash to a target.", "Poison the next strikes.", "Burst of speed."],
+    aim: ["enemy", "none", "none"],
+    tips: ["Tap an enemy to dash in.", "Poison the next strikes.", "Burst of speed."],
   },
   grove: {
     name: "Grove Warden",
@@ -68,8 +86,13 @@ export const HEROES: Record<HeroId, {
     speed: 116,
     range: 46,
     damage: 24,
+    armor: 3,
+    cooldown: 1.45,
+    acquire: 180,
+    attack: "hero",
     abilities: ["Mend", "Root", "Bloom"],
-    tips: ["Heal a nearby ally.", "Hold a foe in place.", "Pulse heal your army."],
+    aim: ["ally", "enemy", "none"],
+    tips: ["Tap an ally to heal them.", "Tap an enemy to root them.", "Pulse heal your army."],
   },
   iron: {
     name: "Iron Bulwark",
@@ -80,10 +103,29 @@ export const HEROES: Record<HeroId, {
     speed: 96,
     range: 30,
     damage: 34,
+    armor: 5,
+    cooldown: 1.5,
+    acquire: 170,
+    attack: "hero",
     abilities: ["Quake", "Challenge", "Fortify"],
+    aim: ["none", "none", "none"],
     tips: ["Slam nearby enemies.", "Force foes to face you.", "Harden your armor."],
   },
 };
+
+/** Warcraft III armor: each point cuts 6% of the remaining damage. */
+export function armorFactor(armor: number): number {
+  if (armor >= 0) return 1 / (1 + 0.06 * armor);
+  return 2 - Math.pow(0.94, -armor);
+}
+
+export function attackVsArmor(attack: AttackType, fortified: boolean): number {
+  if (!fortified) return 1;
+  if (attack === "spell") return 1;
+  if (attack === "hero") return 0.5;
+  if (attack === "pierce") return 0.35;
+  return 0.7;
+}
 
 export const ITEMS: Record<ItemId, { name: string; cost: number; shop: "center" | "home"; blurb: string }> = {
   salve: { name: "Healing Salve", cost: 90, shop: "center", blurb: "Restore 220 health." },
@@ -107,13 +149,13 @@ export function unitSprite(race: RaceId | null, tier: number, hero: HeroId | nul
 export function unitStats(race: RaceId | null, tier: number) {
   const t = Math.max(0, tier);
   if (!race || t === 0) {
-    return { hp: 230, damage: 15, range: 26, speed: 72, bounty: 38, cooldown: 1.15 };
+    return { hp: 230, damage: 15, range: 28, speed: 72, bounty: 38, cooldown: 1.35, armor: 2, acquire: 150, attack: "normal" as const };
   }
-  const table: Record<RaceId, { hp: number; damage: number; range: number; speed: number; bounty: number; cooldown: number }> = {
-    warden: { hp: 280, damage: 18, range: 88, speed: 70, bounty: 46, cooldown: 1.2 },
-    swarm: { hp: 210, damage: 16, range: 24, speed: 96, bounty: 42, cooldown: 0.9 },
-    ranger: { hp: 200, damage: 17, range: 100, speed: 78, bounty: 44, cooldown: 1.05 },
-    bulwark: { hp: 360, damage: 24, range: 28, speed: 60, bounty: 52, cooldown: 1.35 },
+  const table: Record<RaceId, { hp: number; damage: number; range: number; speed: number; bounty: number; cooldown: number; armor: number; acquire: number; attack: "normal" | "pierce" }> = {
+    warden: { hp: 280, damage: 18, range: 96, speed: 70, bounty: 46, cooldown: 1.25, armor: 1, acquire: 170, attack: "pierce" },
+    swarm: { hp: 210, damage: 16, range: 26, speed: 96, bounty: 42, cooldown: 1.05, armor: 1, acquire: 145, attack: "normal" },
+    ranger: { hp: 200, damage: 17, range: 108, speed: 78, bounty: 44, cooldown: 1.15, armor: 0, acquire: 180, attack: "pierce" },
+    bulwark: { hp: 360, damage: 24, range: 30, speed: 60, bounty: 52, cooldown: 1.45, armor: 3, acquire: 140, attack: "normal" },
   };
   const base = table[race];
   const scale = 1 + (t - 1) * 0.38;
@@ -124,5 +166,8 @@ export function unitStats(race: RaceId | null, tier: number) {
     speed: base.speed,
     bounty: Math.round(base.bounty * scale),
     cooldown: base.cooldown,
+    armor: base.armor,
+    acquire: base.acquire,
+    attack: base.attack,
   };
 }

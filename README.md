@@ -17,7 +17,9 @@ Open `http://127.0.0.1:43173`.
 - **Create room** gives a 4-letter code. Friends join that code. A match holds up to 8 players, two per corner.
 - Empty corners are filled by computer captains when the host starts.
 
-The match screen follows a Warcraft III layout: minimap, hero panel, and a command card. Press Attack, then tap an enemy or an enemy barracks. You can also tap an enemy directly. Tap the ground, or press Move, to walk. Use Rally army, then tap, to send your spawned units. Tech upgrades the barracks. Shops only sell while your hero stands nearby.
+The match uses Warcraft III orders. Tap an enemy to attack, tap an ally to follow, and tap the ground to move. A Move order walks past enemies without fighting. Attack, then tap the ground, is attack-move: the hero fights anything in the way. Stop cancels the order and lets the hero acquire nearby enemies. Hold keeps the hero in place and only swings at enemies already in range. Army sends the same orders to spawned units. Rally sets where newly spawned units attack-move. Spells that need a target wait for a tap. Tech upgrades the barracks. Shops only sell while your hero stands nearby.
+
+Armor follows the Warcraft III curve: each armor point reduces damage by about 6%. Heroes deal half damage to barracks, and ranged units deal less.
 
 ## Production
 

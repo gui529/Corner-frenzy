@@ -11,16 +11,23 @@ import {
   TIER_COST,
   TIER_DELAY,
   WORLD,
+  armorFactor,
+  attackVsArmor,
   unitSprite,
   unitStats,
+  type AttackType,
   type HeroId,
   type ItemId,
   type RaceId,
 } from "./data";
 import { buildMap, isBlockedWorld, type GameMap } from "./map";
-import type { ClientMsg, SnapFx, Snapshot } from "./protocol";
+import type { ClientMsg, SnapFx, SnapShot, Snapshot } from "./protocol";
 
 const DT = 1 / TICK_HZ;
+const ACQUIRE_EVERY = 0.5;
+
+type Order = "idle" | "move" | "attack" | "attackHall" | "attackMove" | "hold" | "follow";
+type Who = "hero" | "army";
 
 export interface PlayerState {
   slot: number;
@@ -56,11 +63,17 @@ interface Ent {
   mhp: number;
   mana: number;
   mmana: number;
+  order: Order;
   tx: number;
   ty: number;
   target: number;
   hall: string;
+  follow: number;
   cd: number;
+  windup: number;
+  swingTarget: number;
+  swingHall: string;
+  scan: number;
   root: number;
   haste: number;
   shield: number;
@@ -68,6 +81,10 @@ interface Ent {
   fort: number;
   dead: boolean;
   hero: HeroId | null;
+  castSlot: 0 | 1 | 2 | -1;
+  castId: number;
+  castX: number;
+  castY: number;
 }
 
 interface Bld {
@@ -83,11 +100,38 @@ interface Bld {
   alive: boolean;
 }
 
+interface Shot {
+  x: number;
+  y: number;
+  target: number;
+  hall: string;
+  damage: number;
+  attack: AttackType;
+  from: number;
+  speed: number;
+}
+
+interface Weapon {
+  damage: number;
+  range: number;
+  speed: number;
+  cooldown: number;
+  armor: number;
+  acquire: number;
+  attack: AttackType;
+}
+
+function clampPoint(n: number): number {
+  if (!Number.isFinite(n)) return WORLD / 2;
+  return Math.max(24, Math.min(WORLD - 24, n));
+}
+
 export class Match {
   map: GameMap;
   players: PlayerState[] = [];
   units: Ent[] = [];
   buildings: Bld[] = [];
+  shots: Shot[] = [];
   fx: SnapFx[] = [];
   time = 0;
   phase: "pick" | "play" | "over" = "pick";
@@ -101,7 +145,6 @@ export class Match {
     this.map = buildMap();
     for (const r of roster) {
       const team = Math.floor(r.slot / 2);
-      const origin = this.map.buildings.find((b) => b.kind === "barracks" && b.slot === r.slot)!;
       this.players.push({
         slot: r.slot,
         team,
@@ -125,7 +168,6 @@ export class Match {
         connected: true,
       });
       this.cds.set(r.slot, [0, 0, 0]);
-      void origin;
     }
     for (const b of this.map.buildings) {
       const barracks = b.kind === "barracks";
@@ -158,34 +200,95 @@ export class Match {
       return;
     }
     if (this.phase !== "play") return;
-    const hero = this.units.find((u) => u.owner === slot && u.kind === "hero" && !u.dead);
-    if (msg.t === "move" && hero) {
-      hero.tx = msg.x;
-      hero.ty = msg.y;
-      hero.target = 0;
-      hero.hall = "";
-    } else if (msg.t === "attack" && hero) {
-      const foe = this.units.find((u) => u.id === msg.id && !u.dead && u.team !== p.team);
-      if (foe) {
-        hero.target = foe.id;
-        hero.hall = "";
-      }
-    } else if (msg.t === "attackHall" && hero) {
-      const hall = this.buildings.find((b) => b.id === msg.id && b.kind === "barracks" && b.alive && b.team !== p.team);
-      if (hall) {
-        hero.hall = hall.id;
-        hero.target = 0;
-      }
-    } else if (msg.t === "rally") {
-      p.rallyX = msg.x;
-      p.rallyY = msg.y;
-    } else if (msg.t === "cast" && hero) {
-      this.cast(p, hero, msg.slot, msg.x, msg.y, msg.id ?? 0);
-    } else if (msg.t === "buy") {
-      this.buy(p, hero, msg.item);
-    } else if (msg.t === "upgrade") {
-      this.upgrade(p, msg.what, msg.race);
+    if (msg.t === "move") this.issue(p, "hero", "move", msg.x, msg.y);
+    else if (msg.t === "attack") this.issue(p, "hero", "attack", 0, 0, msg.id);
+    else if (msg.t === "attackHall") this.issue(p, "hero", "attackHall", 0, 0, 0, msg.id);
+    else if (msg.t === "smart") this.smart(p, msg.who, msg.x, msg.y, msg.id ?? 0, msg.hall ?? "");
+    else if (msg.t === "order") this.order(p, msg);
+    else if (msg.t === "rally") {
+      p.rallyX = clampPoint(msg.x);
+      p.rallyY = clampPoint(msg.y);
+    } else if (msg.t === "cast") {
+      const hero = this.heroOf(slot);
+      if (hero) this.beginCast(p, hero, msg.slot, msg.x, msg.y, msg.id ?? 0);
+    } else if (msg.t === "buy") this.buy(p, this.heroOf(slot), msg.item);
+    else if (msg.t === "upgrade") this.upgrade(p, msg.what, msg.race);
+  }
+
+  private order(p: PlayerState, msg: Extract<ClientMsg, { t: "order" }>): void {
+    if (msg.kind === "stop" || msg.kind === "hold") {
+      for (const u of this.commanded(p.slot, msg.who)) this.setOrder(u, msg.kind === "hold" ? "hold" : "idle");
+      return;
     }
+    if (msg.kind === "attackMove") {
+      if (msg.id) this.issue(p, msg.who, "attack", 0, 0, msg.id);
+      else if (msg.hall) this.issue(p, msg.who, "attackHall", 0, 0, 0, msg.hall);
+      else this.issue(p, msg.who, "attackMove", msg.x ?? 0, msg.y ?? 0);
+      return;
+    }
+    this.issue(p, msg.who, "move", msg.x ?? 0, msg.y ?? 0);
+  }
+
+  private smart(p: PlayerState, who: Who, x: number, y: number, id: number, hallId: string): void {
+    const foe = id ? this.units.find((u) => u.id === id && !u.dead && u.team !== p.team) : undefined;
+    if (foe) {
+      this.issue(p, who, "attack", 0, 0, foe.id);
+      return;
+    }
+    const hall = hallId ? this.buildings.find((b) => b.id === hallId && b.kind === "barracks" && b.alive && b.team !== p.team) : undefined;
+    if (hall) {
+      this.issue(p, who, "attackHall", 0, 0, 0, hall.id);
+      return;
+    }
+    const ally = id ? this.units.find((u) => u.id === id && !u.dead && u.team === p.team) : undefined;
+    if (ally) {
+      for (const u of this.commanded(p.slot, who)) {
+        if (u.id === ally.id) continue;
+        this.setOrder(u, "follow", 0, 0, 0, "", ally.id);
+      }
+      return;
+    }
+    this.issue(p, who, "move", x, y);
+  }
+
+  private issue(p: PlayerState, who: Who, order: Order, x: number, y: number, id = 0, hall = ""): void {
+    if (order === "attack") {
+      const foe = this.units.find((u) => u.id === id && !u.dead && u.team !== p.team);
+      if (!foe) return;
+      for (const u of this.commanded(p.slot, who)) this.setOrder(u, "attack", 0, 0, foe.id);
+      return;
+    }
+    if (order === "attackHall") {
+      const b = this.buildings.find((item) => item.id === hall && item.kind === "barracks" && item.alive && item.team !== p.team);
+      if (!b) return;
+      for (const u of this.commanded(p.slot, who)) this.setOrder(u, "attackHall", b.x, b.y, 0, b.id);
+      return;
+    }
+    const px = clampPoint(x);
+    const py = clampPoint(y);
+    for (const u of this.commanded(p.slot, who)) this.setOrder(u, order, px, py);
+  }
+
+  private commanded(slot: number, who: Who): Ent[] {
+    return this.units.filter((u) => u.owner === slot && !u.dead && (who === "army" ? u.kind === "unit" : u.kind === "hero"));
+  }
+
+  private setOrder(u: Ent, order: Order, x = u.x, y = u.y, target = 0, hall = "", follow = 0): void {
+    u.order = order;
+    u.tx = x;
+    u.ty = y;
+    u.target = target;
+    u.hall = hall;
+    u.follow = follow;
+    u.windup = 0;
+    u.swingTarget = 0;
+    u.swingHall = "";
+    u.castSlot = -1;
+    u.scan = 0;
+  }
+
+  private heroOf(slot: number): Ent | undefined {
+    return this.units.find((u) => u.owner === slot && u.kind === "hero" && !u.dead);
   }
 
   pickHero(p: PlayerState, hero: HeroId): void {
@@ -202,41 +305,76 @@ export class Match {
     const def = HEROES[p.hero];
     const bonusHp = p.items.includes("ring") ? 120 : 0;
     const levelHp = (p.level - 1) * 42;
-    this.units.push({
-      id: this.nextId++,
+    this.units.push(this.makeEnt({
       owner: p.slot,
       team: p.team,
       kind: "hero",
       x: b.x + 36,
       y: b.y + 28,
       hp: def.hp + bonusHp + levelHp,
-      mhp: def.hp + bonusHp + levelHp,
       mana: def.mana + (p.level - 1) * 12,
-      mmana: def.mana + (p.level - 1) * 12,
-      tx: b.x + 36,
-      ty: b.y + 48,
+      hero: p.hero,
+      order: "idle",
+    }));
+  }
+
+  private makeEnt( partial: {
+    owner: number;
+    team: number;
+    kind: "unit" | "hero";
+    x: number;
+    y: number;
+    hp: number;
+    mana: number;
+    hero: HeroId | null;
+    order: Order;
+    tx?: number;
+    ty?: number;
+  }): Ent {
+    return {
+      id: this.nextId++,
+      owner: partial.owner,
+      team: partial.team,
+      kind: partial.kind,
+      x: partial.x,
+      y: partial.y,
+      hp: partial.hp,
+      mhp: partial.hp,
+      mana: partial.mana,
+      mmana: partial.mana,
+      order: partial.order,
+      tx: partial.tx ?? partial.x,
+      ty: partial.ty ?? partial.y,
       target: 0,
       hall: "",
-      cd: 0,
+      follow: 0,
+      cd: 0.15,
+      windup: 0,
+      swingTarget: 0,
+      swingHall: "",
+      scan: (this.nextId % 10) * 0.05,
       root: 0,
       haste: 0,
       shield: 0,
       venom: 0,
       fort: 0,
       dead: false,
-      hero: p.hero,
-    });
+      hero: partial.hero,
+      castSlot: -1,
+      castId: 0,
+      castX: 0,
+      castY: 0,
+    };
   }
 
   buy(p: PlayerState, hero: Ent | undefined, item: ItemId): void {
     const def = ITEMS[item];
     if (!def || p.gold < def.cost || !hero) return;
-    const shop = this.buildings.find((b) => (def.shop === "center" ? b.kind === "vault" || b.kind === "shop" : b.kind === "home" && b.team === p.team));
     const near = this.buildings.some((b) => {
       const ok = def.shop === "center" ? b.kind === "vault" || b.kind === "shop" : b.kind === "home" && b.team === p.team;
       return ok && Math.hypot(hero.x - b.x, hero.y - b.y) < 150;
     });
-    if (!near || !shop) return;
+    if (!near) return;
     if ((item === "claws" || item === "ring" || item === "boots") && p.items.includes(item)) return;
     p.gold -= def.cost;
     if (item === "salve") hero.hp = Math.min(hero.mhp, hero.hp + 220);
@@ -278,47 +416,88 @@ export class Match {
     }
   }
 
-  cast(p: PlayerState, hero: Ent, slot: 0 | 1 | 2, x: number, y: number, targetId: number): void {
+  private beginCast(p: PlayerState, hero: Ent, slot: 0 | 1 | 2, x: number, y: number, targetId: number): void {
     if (!p.hero) return;
+    const aim = HEROES[p.hero].aim[slot];
+    hero.castSlot = slot;
+    hero.castId = targetId;
+    hero.castX = clampPoint(x);
+    hero.castY = clampPoint(y);
+    hero.windup = 0;
+    if (aim === "none") this.tryCast(p, hero);
+  }
+
+  private tryCast(p: PlayerState, hero: Ent): void {
+    if (hero.castSlot < 0 || !p.hero) return;
+    const slot = hero.castSlot;
+    if (slot !== 0 && slot !== 1 && slot !== 2) return;
+    const aim = HEROES[p.hero].aim[slot];
+    const range = slot === 0 && p.hero === "shade" ? 210 : 240;
+    if (aim === "enemy") {
+      const foe = this.units.find((u) => u.id === hero.castId && !u.dead && u.team !== p.team) ?? this.nearestEnemy(hero, range);
+      if (!foe) {
+        hero.castSlot = -1;
+        return;
+      }
+      hero.castId = foe.id;
+      if (Math.hypot(foe.x - hero.x, foe.y - hero.y) > range) {
+        hero.tx = foe.x;
+        hero.ty = foe.y;
+        return;
+      }
+    } else if (aim === "ally") {
+      const ally = this.units.find((u) => u.id === hero.castId && !u.dead && u.team === p.team)
+        ?? this.units.filter((u) => !u.dead && u.team === p.team).sort((a, b) => Math.hypot(a.x - hero.x, a.y - hero.y) - Math.hypot(b.x - hero.x, b.y - hero.y))[0];
+      if (!ally) {
+        hero.castSlot = -1;
+        return;
+      }
+      hero.castId = ally.id;
+      if (ally.id !== hero.id && Math.hypot(ally.x - hero.x, ally.y - hero.y) > 220) {
+        hero.tx = ally.x;
+        hero.ty = ally.y;
+        return;
+      }
+    }
+    if (slot === 0 || slot === 1 || slot === 2) this.finishCast(p, hero, slot);
+  }
+
+  private finishCast(p: PlayerState, hero: Ent, slot: 0 | 1 | 2): void {
     const cds = this.cds.get(p.slot)!;
-    if (cds[slot] > 0) return;
     const costs = [40, 70, 55];
-    if (hero.mana < costs[slot]) return;
+    if (cds[slot] > 0 || hero.mana < costs[slot]) {
+      hero.castSlot = -1;
+      return;
+    }
     hero.mana -= costs[slot];
     cds[slot] = slot === 1 ? 8 : 6;
-    const foe = this.units.find((u) => u.id === targetId && !u.dead && u.team !== p.team);
+    const foe = this.units.find((u) => u.id === hero.castId && !u.dead && u.team !== p.team);
+    const ally = this.units.find((u) => u.id === hero.castId && !u.dead && u.team === p.team);
+    hero.castSlot = -1;
     if (p.hero === "ember") {
-      if (slot === 0) {
-        const t = foe ?? this.nearestEnemy(hero, 220);
-        if (t) this.hurt(t, 70 + p.level * 8, p.slot);
-        this.fx.push({ x: t?.x ?? x, y: t?.y ?? y, kind: "bolt", life: 0.35 });
+      if (slot === 0 && foe) {
+        this.hurt(foe, 70 + p.level * 8, p.slot, "spell");
+        this.fx.push({ x: foe.x, y: foe.y, kind: "bolt", life: 0.35 });
       } else if (slot === 1) {
         for (const u of this.units) {
-          if (!u.dead && u.team !== p.team && Math.hypot(u.x - hero.x, u.y - hero.y) < 130) this.hurt(u, 55 + p.level * 6, p.slot);
+          if (!u.dead && u.team !== p.team && Math.hypot(u.x - hero.x, u.y - hero.y) < 130) this.hurt(u, 55 + p.level * 6, p.slot, "spell");
         }
         this.fx.push({ x: hero.x, y: hero.y, kind: "nova", life: 0.45 });
-      } else hero.shield = 4;
+      } else if (slot === 2) hero.shield = 4;
     } else if (p.hero === "shade") {
-      if (slot === 0) {
-        const t = foe ?? this.nearestEnemy(hero, 240);
-        if (t) {
-          hero.x = t.x - 18;
-          hero.y = t.y;
-          this.hurt(t, 60 + p.level * 7, p.slot);
-        }
+      if (slot === 0 && foe) {
+        hero.x = foe.x - 18;
+        hero.y = foe.y;
+        this.hurt(foe, 60 + p.level * 7, p.slot, "spell");
+        this.setOrder(hero, "attack", 0, 0, foe.id);
       } else if (slot === 1) hero.venom = 6;
-      else hero.haste = 4;
+      else if (slot === 2) hero.haste = 4;
     } else if (p.hero === "grove") {
-      if (slot === 0) {
-        const ally = this.units
-          .filter((u) => !u.dead && u.team === p.team)
-          .sort((a, b) => Math.hypot(a.x - hero.x, a.y - hero.y) - Math.hypot(b.x - hero.x, b.y - hero.y))[0];
-        if (ally) ally.hp = Math.min(ally.mhp, ally.hp + 90 + p.level * 8);
-        this.fx.push({ x: ally?.x ?? hero.x, y: ally?.y ?? hero.y, kind: "heal", life: 0.4 });
-      } else if (slot === 1) {
-        const t = foe ?? this.nearestEnemy(hero, 220);
-        if (t) t.root = 2.2;
-      } else {
+      if (slot === 0 && ally) {
+        ally.hp = Math.min(ally.mhp, ally.hp + 90 + p.level * 8);
+        this.fx.push({ x: ally.x, y: ally.y, kind: "heal", life: 0.4 });
+      } else if (slot === 1 && foe) foe.root = 2.2;
+      else if (slot === 2) {
         for (const u of this.units) {
           if (!u.dead && u.team === p.team && Math.hypot(u.x - hero.x, u.y - hero.y) < 150) u.hp = Math.min(u.mhp, u.hp + 40);
         }
@@ -327,12 +506,12 @@ export class Match {
     } else if (p.hero === "iron") {
       if (slot === 0) {
         for (const u of this.units) {
-          if (!u.dead && u.team !== p.team && Math.hypot(u.x - hero.x, u.y - hero.y) < 110) this.hurt(u, 48 + p.level * 5, p.slot);
+          if (!u.dead && u.team !== p.team && Math.hypot(u.x - hero.x, u.y - hero.y) < 110) this.hurt(u, 48 + p.level * 5, p.slot, "spell");
         }
         this.fx.push({ x: hero.x, y: hero.y, kind: "nova", life: 0.4 });
       } else if (slot === 1) {
         for (const u of this.units) {
-          if (!u.dead && u.team !== p.team && Math.hypot(u.x - hero.x, u.y - hero.y) < 160) u.target = hero.id;
+          if (!u.dead && u.team !== p.team && Math.hypot(u.x - hero.x, u.y - hero.y) < 160) this.setOrder(u, "attack", 0, 0, hero.id);
         }
       } else hero.fort = 5;
     }
@@ -352,14 +531,61 @@ export class Match {
     return best;
   }
 
-  hurt(target: Ent, amount: number, fromSlot: number): void {
-    const owner = this.player(target.owner);
-    const armor = (owner?.armor ?? 0) * 1.4 + (target.fort > 0 ? 6 : 0);
-    let dmg = Math.max(4, amount - armor);
-    if (target.shield > 0) dmg *= 0.55;
+  weapon(u: Ent): Weapon {
+    const p = this.player(u.owner)!;
+    if (u.kind === "hero" && u.hero) {
+      const def = HEROES[u.hero];
+      return {
+        damage: def.damage + (p.items.includes("claws") ? 10 : 0) + (p.level - 1) * 3,
+        range: def.range,
+        speed: def.speed,
+        cooldown: def.cooldown,
+        armor: def.armor + Math.floor((p.level - 1) / 3) + (u.fort > 0 ? 6 : 0),
+        acquire: def.acquire,
+        attack: def.attack,
+      };
+    }
+    const st = unitStats(p.race, p.tier);
+    return {
+      damage: st.damage + p.attack * 3,
+      range: st.range,
+      speed: st.speed,
+      cooldown: st.cooldown,
+      armor: st.armor + p.armor * 2,
+      acquire: st.acquire,
+      attack: st.attack,
+    };
+  }
+
+  hurt(target: Ent, amount: number, fromSlot: number, attack: AttackType): void {
+    if (target.dead) return;
+    const armor = this.weapon(target).armor;
+    let dmg = Math.max(1, amount * armorFactor(armor));
+    if (target.shield > 0 && attack !== "spell") dmg *= 0.55;
+    else if (target.shield > 0) dmg *= 0.7;
     target.hp -= dmg;
     this.fx.push({ x: target.x, y: target.y - 10, kind: "hit", life: 0.22 });
     if (target.hp <= 0) this.kill(target, fromSlot);
+    else this.retaliate(target, fromSlot);
+  }
+
+  private retaliate(target: Ent, fromSlot: number): void {
+    if (target.order === "move" || target.order === "hold") return;
+    if (target.order === "attack" || target.order === "attackHall") return;
+    const attacker = this.units.find((u) => u.owner === fromSlot && !u.dead && u.team !== target.team);
+    if (!attacker) return;
+    if (target.order === "idle" || target.order === "follow" || (target.order === "attackMove" && target.target === 0)) {
+      target.target = attacker.id;
+      target.hall = "";
+    }
+  }
+
+  hurtHall(hall: Bld, amount: number, attack: AttackType, fromSlot: number): void {
+    if (!hall.alive) return;
+    const dmg = Math.max(1, amount * attackVsArmor(attack, true) * armorFactor(5));
+    hall.hp -= dmg;
+    this.fx.push({ x: hall.x, y: hall.y - 20, kind: "hit", life: 0.22 });
+    if (hall.hp <= 0) this.raze(hall, fromSlot);
   }
 
   kill(target: Ent, fromSlot: number): void {
@@ -371,10 +597,10 @@ export class Match {
     const bounty = target.kind === "hero" ? HERO_BOUNTY : victim ? unitStats(victim.race, victim.tier).bounty : FOOTMAN_BOUNTY;
     if (killer) {
       killer.gold += bounty;
-      const hero = this.units.find((u) => u.owner === killer.slot && u.kind === "hero");
+      const hero = this.heroOf(killer.slot);
       if (hero) this.grantXp(killer, hero, target.kind === "hero" ? 80 : 12);
     }
-    if (target.kind === "hero" && victim) victim.respawn = 7 + victim.level;
+    if (target.kind === "hero" && victim) victim.respawn = 12 + victim.level * 2;
     this.fx.push({ x: target.x, y: target.y, kind: "die", life: 0.4 });
   }
 
@@ -396,11 +622,9 @@ export class Match {
     if (this.phase === "pick") {
       this.pickLeft -= DT;
       for (const p of this.players) {
-        if (!p.hero) {
-          if (p.bot || this.pickLeft <= 0) {
-            const ids: HeroId[] = ["ember", "shade", "grove", "iron"];
-            this.pickHero(p, ids[p.slot % 4]);
-          }
+        if (!p.hero && (p.bot || this.pickLeft <= 0)) {
+          const ids: HeroId[] = ["ember", "shade", "grove", "iron"];
+          this.pickHero(p, ids[p.slot % 4]);
         }
       }
       if (this.players.every((p) => p.hero) || this.pickLeft <= 0) {
@@ -423,7 +647,7 @@ export class Match {
         p.respawn -= DT;
         if (p.respawn <= 0 && hall?.alive) this.spawnHero(p);
       }
-      const hero = this.units.find((u) => u.owner === p.slot && u.kind === "hero" && !u.dead);
+      const hero = this.heroOf(p.slot);
       if (hero) {
         const atVault = this.buildings.some((b) => b.kind === "vault" && Math.hypot(hero.x - b.x, hero.y - b.y) < 120);
         hero.mana = Math.min(hero.mmana, hero.mana + (atVault ? 18 : 4) * DT);
@@ -432,8 +656,7 @@ export class Match {
       if (p.bot) this.think(p);
     }
 
-    const cdsAll = this.cds;
-    for (const cds of cdsAll.values()) {
+    for (const cds of this.cds.values()) {
       cds[0] = Math.max(0, cds[0] - DT);
       cds[1] = Math.max(0, cds[1] - DT);
       cds[2] = Math.max(0, cds[2] - DT);
@@ -447,9 +670,11 @@ export class Match {
       u.shield = Math.max(0, u.shield - DT);
       u.venom = Math.max(0, u.venom - DT);
       u.fort = Math.max(0, u.fort - DT);
+      u.scan = Math.max(0, u.scan - DT);
       this.act(u);
     }
 
+    this.stepShots();
     this.units = this.units.filter((u) => !u.dead);
     for (const f of this.fx) f.life -= DT;
     this.fx = this.fx.filter((f) => f.life > 0);
@@ -460,112 +685,247 @@ export class Match {
     const living = this.units.filter((u) => u.owner === p.slot && u.kind === "unit" && !u.dead).length;
     if (living >= 14) return;
     const st = unitStats(p.race, p.tier);
-    this.units.push({
-      id: this.nextId++,
+    const unit = this.makeEnt({
       owner: p.slot,
       team: p.team,
       kind: "unit",
       x: hall.x + (p.slot % 2 === 0 ? 30 : -30),
       y: hall.y + 34,
       hp: st.hp,
-      mhp: st.hp,
       mana: 0,
-      mmana: 0,
+      hero: null,
+      order: "attackMove",
       tx: p.rallyX,
       ty: p.rallyY,
-      target: 0,
-      hall: "",
-      cd: 0.2,
-      root: 0,
-      haste: 0,
-      shield: 0,
-      venom: 0,
-      fort: 0,
-      dead: false,
-      hero: null,
     });
+    this.units.push(unit);
   }
 
-  act(u: Ent): void {
+  private act(u: Ent): void {
     const p = this.player(u.owner)!;
-    const base = u.kind === "hero" && u.hero ? HEROES[u.hero] : unitStats(p.race, p.tier);
-    const st = { ...base, cooldown: "cooldown" in base ? base.cooldown : 0.85 };
-    const dmgBonus = u.kind === "hero" ? (p.items.includes("claws") ? 10 : 0) + (p.level - 1) * 3 : p.attack * 3;
-    let target = this.units.find((o) => o.id === u.target && !o.dead && o.team !== u.team);
-    if (!target) u.target = 0;
-    const orderedHall = u.kind === "hero" ? this.buildings.find((b) => b.id === u.hall && b.alive && b.team !== u.team) : undefined;
-    if (!orderedHall) u.hall = "";
-    if (!target && !orderedHall) {
-      const aggro = u.kind === "hero" ? st.range + 28 : 210;
-      if (u.kind !== "hero" || Math.hypot(u.tx - u.x, u.ty - u.y) < 12) {
-        target = this.nearestEnemy(u, aggro);
-        if (target) u.target = target.id;
-      } else if (u.kind === "hero") {
-        target = this.nearestEnemy(u, st.range + 8);
-        if (target) u.target = target.id;
-      }
-    }
-    if (!target && orderedHall) {
-      const distHall = Math.hypot(orderedHall.x - u.x, orderedHall.y - u.y);
-      if (distHall <= 74) {
-        if (u.cd <= 0) {
-          orderedHall.hp -= Math.max(6, st.damage + dmgBonus - 2);
-          u.cd = 0.85;
-          this.fx.push({ x: orderedHall.x, y: orderedHall.y - 20, kind: "hit", life: 0.22 });
-          if (orderedHall.hp <= 0) this.raze(orderedHall, p.slot);
-        }
-        return;
-      }
-      u.tx = orderedHall.x;
-      u.ty = orderedHall.y + 36;
-    } else if (!target) {
-      const hall = this.buildings.find((b) => b.kind === "barracks" && b.alive && b.team !== u.team && Math.hypot(b.x - u.x, b.y - u.y) < 78);
-      if (hall && u.cd <= 0) {
-        hall.hp -= Math.max(6, st.damage + dmgBonus - 2);
-        u.cd = st.cooldown;
-        this.fx.push({ x: hall.x, y: hall.y - 20, kind: "hit", life: 0.22 });
-        if (hall.hp <= 0) this.raze(hall, p.slot);
+    const gun = this.weapon(u);
+    if (u.kind === "hero" && u.castSlot >= 0) {
+      this.tryCast(p, u);
+      if (u.castSlot >= 0) {
+        this.walk(u, u.tx, u.ty, gun);
         return;
       }
     }
-    const goalX = target ? target.x : u.kind === "unit" ? p.rallyX : u.tx;
-    const goalY = target ? target.y : u.kind === "unit" ? p.rallyY : u.ty;
-    const dist = target ? Math.hypot(target.x - u.x, target.y - u.y) : Math.hypot(goalX - u.x, goalY - u.y);
-    const range = st.range;
-    if (target && dist <= range + 8) {
-      if (u.cd <= 0) {
-        const venom = u.venom > 0 ? 12 : 0;
-        this.hurt(target, st.damage + dmgBonus + venom, u.owner);
-        u.cd = u.kind === "hero" ? 0.85 : st.cooldown;
+
+    if (u.windup > 0) {
+      u.windup -= DT;
+      const still = this.swingStillValid(u, gun);
+      if (!still) {
+        u.windup = 0;
+        u.swingTarget = 0;
+        u.swingHall = "";
+      } else if (u.windup <= 0) {
+        this.release(u, gun);
+        return;
+      } else return;
+    }
+
+    this.refreshTarget(u, gun);
+    const foe = u.target ? this.units.find((o) => o.id === u.target && !o.dead && o.team !== u.team) : undefined;
+    const hall = u.hall ? this.buildings.find((b) => b.id === u.hall && b.alive && b.team !== u.team) : undefined;
+    if (u.target && !foe) u.target = 0;
+    if (u.hall && !hall) {
+      u.hall = "";
+      if (u.order === "attackHall") u.order = "idle";
+    }
+
+    if (foe && this.inRange(u, foe.x, foe.y, gun.range)) {
+      this.startSwing(u, gun, foe.id, "");
+      return;
+    }
+    if (hall && this.inRange(u, hall.x, hall.y, gun.range + 36)) {
+      this.startSwing(u, gun, 0, hall.id);
+      return;
+    }
+
+    if (u.order === "hold") return;
+    if (u.root > 0) return;
+
+    if (foe) {
+      this.walk(u, foe.x, foe.y, gun);
+      return;
+    }
+    if (hall) {
+      this.walk(u, hall.x, hall.y + 28, gun);
+      return;
+    }
+    if (u.order === "follow") {
+      const ally = this.units.find((o) => o.id === u.follow && !o.dead);
+      if (!ally) {
+        u.order = "idle";
+        return;
+      }
+      if (Math.hypot(ally.x - u.x, ally.y - u.y) > 42) this.walk(u, ally.x, ally.y, gun);
+      return;
+    }
+    if (u.order === "move" || u.order === "attackMove") {
+      if (Math.hypot(u.tx - u.x, u.ty - u.y) < 10) {
+        u.order = "idle";
+        return;
+      }
+      this.walk(u, u.tx, u.ty, gun);
+    }
+  }
+
+  private refreshTarget(u: Ent, gun: Weapon): void {
+    if (u.order === "move") {
+      u.target = 0;
+      u.hall = "";
+      return;
+    }
+    if (u.order === "attack") {
+      const foe = this.units.find((o) => o.id === u.target && !o.dead && o.team !== u.team);
+      if (!foe) {
+        u.target = 0;
+        u.order = "idle";
       }
       return;
     }
-    if (u.root > 0) return;
-    if (!target && u.kind === "hero" && dist < 6) return;
-    let speed = st.speed + (u.haste > 0 ? 50 : 0) + (u.kind === "hero" && p.items.includes("boots") ? 18 : 0) + (u.kind === "unit" && p.scroll > 0 ? 28 : 0);
-    const dx = goalX - u.x;
-    const dy = goalY - u.y;
-    const len = Math.hypot(dx, dy) || 1;
-    const nx = u.x + (dx / len) * speed * DT;
-    const ny = u.y + (dy / len) * speed * DT;
-    if (!isBlockedWorld(this.map, nx, ny)) {
-      u.x = nx;
-      u.y = ny;
-    } else if (!isBlockedWorld(this.map, nx, u.y)) u.x = nx;
-    else if (!isBlockedWorld(this.map, u.x, ny)) u.y = ny;
-    else {
-      u.x += (Math.random() - 0.5) * 8;
-      u.y += (Math.random() - 0.5) * 8;
+    if (u.order === "attackHall") return;
+    if (u.target) {
+      const foe = this.units.find((o) => o.id === u.target && !o.dead);
+      if (foe && u.order !== "hold") return;
+      if (foe && u.order === "hold" && this.inRange(u, foe.x, foe.y, gun.range + 8)) return;
+      u.target = 0;
     }
-    // Soft separation.
-    for (const o of this.units) {
-      if (o.id === u.id || o.dead) continue;
-      const d = Math.hypot(o.x - u.x, o.y - u.y);
-      if (d > 0 && d < 16) {
-        u.x += ((u.x - o.x) / d) * 0.6;
-        u.y += ((u.y - o.y) / d) * 0.6;
+    if (u.scan > 0) return;
+    u.scan = ACQUIRE_EVERY;
+    const reach = u.order === "hold" ? gun.range : gun.acquire;
+    const foe = this.nearestEnemy(u, reach);
+    if (foe) {
+      u.target = foe.id;
+      u.hall = "";
+      return;
+    }
+    if (u.order === "attackMove" || u.order === "idle") {
+      const hall = this.buildings.find((b) => b.kind === "barracks" && b.alive && b.team !== u.team && Math.hypot(b.x - u.x, b.y - u.y) < reach + 20);
+      if (hall) u.hall = hall.id;
+    }
+    if (u.order === "follow") {
+      const ally = this.units.find((o) => o.id === u.follow && !o.dead);
+      if (ally?.target) {
+        const shared = this.units.find((o) => o.id === ally.target && !o.dead && o.team !== u.team);
+        if (shared && Math.hypot(shared.x - u.x, shared.y - u.y) <= gun.acquire) u.target = shared.id;
       }
     }
+  }
+
+  private inRange(u: Ent, x: number, y: number, range: number): boolean {
+    return Math.hypot(x - u.x, y - u.y) <= range + 6;
+  }
+
+  private swingStillValid(u: Ent, gun: Weapon): boolean {
+    if (u.swingTarget) {
+      const foe = this.units.find((o) => o.id === u.swingTarget && !o.dead);
+      return !!foe && this.inRange(u, foe.x, foe.y, gun.range + 10);
+    }
+    if (u.swingHall) {
+      const hall = this.buildings.find((b) => b.id === u.swingHall && b.alive);
+      return !!hall && this.inRange(u, hall.x, hall.y, gun.range + 46);
+    }
+    return false;
+  }
+
+  private startSwing(u: Ent, gun: Weapon, target: number, hall: string): void {
+    if (u.cd > 0 || u.windup > 0) return;
+    u.windup = gun.range > 40 ? 0.16 : 0.28;
+    u.swingTarget = target;
+    u.swingHall = hall;
+    u.cd = gun.cooldown;
+  }
+
+  private release(u: Ent, gun: Weapon): void {
+    const roll = gun.damage + (Math.floor(Math.random() * 5) - 2) + (u.venom > 0 ? 12 : 0);
+    if (gun.range > 40) {
+      this.shots.push({
+        x: u.x,
+        y: u.y - 16,
+        target: u.swingTarget,
+        hall: u.swingHall,
+        damage: roll,
+        attack: gun.attack,
+        from: u.owner,
+        speed: 460,
+      });
+    } else if (u.swingTarget) {
+      const foe = this.units.find((o) => o.id === u.swingTarget && !o.dead);
+      if (foe) this.hurt(foe, roll, u.owner, gun.attack);
+    } else if (u.swingHall) {
+      const hall = this.buildings.find((b) => b.id === u.swingHall && b.alive);
+      if (hall) this.hurtHall(hall, roll, gun.attack, u.owner);
+    }
+    u.swingTarget = 0;
+    u.swingHall = "";
+  }
+
+  private stepShots(): void {
+    const kept: Shot[] = [];
+    for (const shot of this.shots) {
+      const foe = shot.target ? this.units.find((u) => u.id === shot.target && !u.dead) : undefined;
+      const hall = shot.hall ? this.buildings.find((b) => b.id === shot.hall && b.alive) : undefined;
+      const tx = foe?.x ?? hall?.x;
+      const ty = foe ? foe.y - 12 : hall?.y;
+      if (tx === undefined || ty === undefined) continue;
+      const dx = tx - shot.x;
+      const dy = ty - shot.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const step = shot.speed * DT;
+      if (dist <= step + 8) {
+        if (foe) this.hurt(foe, shot.damage, shot.from, shot.attack);
+        else if (hall) this.hurtHall(hall, shot.damage, shot.attack, shot.from);
+        continue;
+      }
+      shot.x += (dx / dist) * step;
+      shot.y += (dy / dist) * step;
+      kept.push(shot);
+    }
+    this.shots = kept;
+  }
+
+  private walk(u: Ent, gx: number, gy: number, gun: Weapon): void {
+    const p = this.player(u.owner)!;
+    let speed = gun.speed + (u.haste > 0 ? 50 : 0) + (u.kind === "hero" && p.items.includes("boots") ? 18 : 0) + (u.kind === "unit" && p.scroll > 0 ? 28 : 0);
+    const dx = gx - u.x;
+    const dy = gy - u.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const step = speed * DT;
+    const radius = u.kind === "hero" ? 15 : 11;
+    const angles = [0, 0.55, -0.55, 1.05, -1.05, 1.6, -1.6, 2.2, -2.2];
+    let moved = false;
+    for (const a of angles) {
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const nx = u.x + ((dx / len) * ca - (dy / len) * sa) * step;
+      const ny = u.y + ((dx / len) * sa + (dy / len) * ca) * step;
+      if (isBlockedWorld(this.map, nx, ny) || this.overlaps(u, nx, ny, radius)) continue;
+      u.x = nx;
+      u.y = ny;
+      moved = true;
+      break;
+    }
+    if (!moved) {
+      const side = (u.id % 2 === 0 ? 1 : -1) * step;
+      const nx = u.x + (-dy / len) * side;
+      const ny = u.y + (dx / len) * side;
+      if (!isBlockedWorld(this.map, nx, ny)) {
+        u.x = nx;
+        u.y = ny;
+      }
+    }
+  }
+
+  private overlaps(u: Ent, x: number, y: number, radius: number): boolean {
+    for (const o of this.units) {
+      if (o.id === u.id || o.dead) continue;
+      const need = radius + (o.kind === "hero" ? 15 : 11) - 2;
+      if (Math.hypot(o.x - x, o.y - y) < need) return true;
+    }
+    return false;
   }
 
   raze(hall: Bld, fromSlot: number): void {
@@ -589,20 +949,20 @@ export class Match {
   }
 
   think(p: PlayerState): void {
-    const hero = this.units.find((u) => u.owner === p.slot && u.kind === "hero" && !u.dead);
+    const hero = this.heroOf(p.slot);
     if (!p.race && this.time > 8) this.upgrade(p, "race", (["warden", "swarm", "ranger", "bulwark"] as RaceId[])[p.team]);
     if (p.gold > 1400 && p.tier < 3) this.upgrade(p, "tier");
     if (p.gold > 500) this.upgrade(p, p.attack <= p.armor ? "attack" : "armor");
     if (!hero) return;
-    const enemy = this.nearestEnemy(hero, 260);
+    const enemy = this.nearestEnemy(hero, 280);
     if (enemy) {
-      hero.target = enemy.id;
-      hero.hall = "";
-      if (Math.hypot(enemy.x - hero.x, enemy.y - hero.y) < 150) this.cast(p, hero, 1, enemy.x, enemy.y, enemy.id);
-    } else {
-      hero.target = 0;
-      hero.tx = WORLD / 2 + (p.team - 1.5) * 40;
-      hero.ty = WORLD / 2;
+      if (hero.order !== "attack" || hero.target !== enemy.id) this.setOrder(hero, "attack", 0, 0, enemy.id);
+      if (Math.hypot(enemy.x - hero.x, enemy.y - hero.y) < 200 && hero.castSlot < 0 && (this.cds.get(p.slot)?.[1] ?? 0) <= 0) {
+        const aim = p.hero ? HEROES[p.hero].aim[1] : "none";
+        this.beginCast(p, hero, 1, enemy.x, enemy.y, aim === "enemy" ? enemy.id : 0);
+      }
+    } else if (hero.order === "idle" || hero.order === "attack") {
+      this.setOrder(hero, "attackMove", WORLD / 2 + (p.team - 1.5) * 40, WORLD / 2);
     }
     const foeHall = this.buildings.find((b) => b.kind === "barracks" && b.alive && b.team !== p.team);
     if (foeHall && this.time > 70) {
@@ -623,6 +983,8 @@ export class Match {
   snapshot(slot: number): Snapshot {
     const p = this.player(slot) ?? this.players[0];
     const nextTier = Math.min(3, p.tier + 1);
+    const hero = this.heroOf(p.slot);
+    const shots: SnapShot[] = this.shots.map((s) => ({ x: s.x, y: s.y }));
     return {
       t: "snap",
       time: this.time,
@@ -640,8 +1002,11 @@ export class Match {
       tierWait: Math.max(0, TIER_DELAY[nextTier] - this.time),
       items: p.items,
       cds: this.cds.get(p.slot) ?? [0, 0, 0],
-      focus: this.units.find((u) => u.owner === p.slot && u.kind === "hero" && !u.dead)?.target ?? 0,
-      focusHall: this.units.find((u) => u.owner === p.slot && u.kind === "hero" && !u.dead)?.hall ?? "",
+      focus: hero?.target || hero?.swingTarget || 0,
+      focusHall: hero?.hall || hero?.swingHall || "",
+      order: hero?.order ?? "",
+      markX: hero && (hero.order === "move" || hero.order === "attackMove") ? hero.tx : 0,
+      markY: hero && (hero.order === "move" || hero.order === "attackMove") ? hero.ty : 0,
       units: this.units.filter((u) => !u.dead).map((u) => {
         const owner = this.player(u.owner)!;
         return {
@@ -671,6 +1036,7 @@ export class Match {
         sprite: b.sprite,
         alive: b.alive,
       })),
+      shots,
       fx: this.fx,
       winner: this.winner,
       message: this.phase === "pick" ? `Choose a hero · ${Math.ceil(this.pickLeft)}s` : this.message,

@@ -118,6 +118,29 @@ export class Renderer {
           draw: () => this.drawUnit(ctx, u, snap.you, snap.focus === u.id),
         });
       }
+      for (const shot of snap.shots ?? []) {
+        drawables.push({
+          y: shot.y,
+          draw: () => {
+            ctx.fillStyle = "#ffe08a";
+            ctx.beginPath();
+            ctx.arc(shot.x, shot.y, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+          },
+        });
+      }
+      if (snap.markX || snap.markY) {
+        drawables.push({
+          y: snap.markY,
+          draw: () => {
+            ctx.strokeStyle = snap.order === "attackMove" ? "#ff8d7a" : "#9dffb0";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(snap.markX, snap.markY, 10, 0, Math.PI * 2);
+            ctx.stroke();
+          },
+        });
+      }
       for (const f of snap.fx) {
         drawables.push({
           y: f.y + 1,
