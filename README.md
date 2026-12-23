@@ -17,7 +17,7 @@ Open `http://127.0.0.1:43173`.
 - **Create room** gives a 4-letter code. Friends join that code. A match holds up to 8 players, two per corner.
 - Empty corners are filled by computer captains when the host starts.
 
-Tap the ground to move your hero. Tap an enemy to attack. Use Rally army, then tap, to send your spawned units. Tech upgrades the barracks. Shops only sell while your hero stands nearby.
+The match screen follows a Warcraft III layout: minimap, hero panel, and a command card. Press Attack, then tap an enemy or an enemy barracks. You can also tap an enemy directly. Tap the ground, or press Move, to walk. Use Rally army, then tap, to send your spawned units. Tech upgrades the barracks. Shops only sell while your hero stands nearby.
 
 ## Production
 

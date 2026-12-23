@@ -59,6 +59,7 @@ interface Ent {
   tx: number;
   ty: number;
   target: number;
+  hall: string;
   cd: number;
   root: number;
   haste: number;
@@ -162,8 +163,19 @@ export class Match {
       hero.tx = msg.x;
       hero.ty = msg.y;
       hero.target = 0;
+      hero.hall = "";
     } else if (msg.t === "attack" && hero) {
-      hero.target = msg.id;
+      const foe = this.units.find((u) => u.id === msg.id && !u.dead && u.team !== p.team);
+      if (foe) {
+        hero.target = foe.id;
+        hero.hall = "";
+      }
+    } else if (msg.t === "attackHall" && hero) {
+      const hall = this.buildings.find((b) => b.id === msg.id && b.kind === "barracks" && b.alive && b.team !== p.team);
+      if (hall) {
+        hero.hall = hall.id;
+        hero.target = 0;
+      }
     } else if (msg.t === "rally") {
       p.rallyX = msg.x;
       p.rallyY = msg.y;
@@ -204,6 +216,7 @@ export class Match {
       tx: b.x + 36,
       ty: b.y + 48,
       target: 0,
+      hall: "",
       cd: 0,
       root: 0,
       haste: 0,
@@ -345,6 +358,7 @@ export class Match {
     let dmg = Math.max(4, amount - armor);
     if (target.shield > 0) dmg *= 0.55;
     target.hp -= dmg;
+    this.fx.push({ x: target.x, y: target.y - 10, kind: "hit", life: 0.22 });
     if (target.hp <= 0) this.kill(target, fromSlot);
   }
 
@@ -460,6 +474,7 @@ export class Match {
       tx: p.rallyX,
       ty: p.rallyY,
       target: 0,
+      hall: "",
       cd: 0.2,
       root: 0,
       haste: 0,
@@ -477,16 +492,38 @@ export class Match {
     const st = { ...base, cooldown: "cooldown" in base ? base.cooldown : 0.85 };
     const dmgBonus = u.kind === "hero" ? (p.items.includes("claws") ? 10 : 0) + (p.level - 1) * 3 : p.attack * 3;
     let target = this.units.find((o) => o.id === u.target && !o.dead && o.team !== u.team);
-    if (!target) {
-      const aggro = u.kind === "hero" ? 0 : 210;
-      if (aggro) target = this.nearestEnemy(u, aggro);
-      if (target) u.target = target.id;
+    if (!target) u.target = 0;
+    const orderedHall = u.kind === "hero" ? this.buildings.find((b) => b.id === u.hall && b.alive && b.team !== u.team) : undefined;
+    if (!orderedHall) u.hall = "";
+    if (!target && !orderedHall) {
+      const aggro = u.kind === "hero" ? st.range + 28 : 210;
+      if (u.kind !== "hero" || Math.hypot(u.tx - u.x, u.ty - u.y) < 12) {
+        target = this.nearestEnemy(u, aggro);
+        if (target) u.target = target.id;
+      } else if (u.kind === "hero") {
+        target = this.nearestEnemy(u, st.range + 8);
+        if (target) u.target = target.id;
+      }
     }
-    if (!target) {
+    if (!target && orderedHall) {
+      const distHall = Math.hypot(orderedHall.x - u.x, orderedHall.y - u.y);
+      if (distHall <= 74) {
+        if (u.cd <= 0) {
+          orderedHall.hp -= Math.max(6, st.damage + dmgBonus - 2);
+          u.cd = 0.85;
+          this.fx.push({ x: orderedHall.x, y: orderedHall.y - 20, kind: "hit", life: 0.22 });
+          if (orderedHall.hp <= 0) this.raze(orderedHall, p.slot);
+        }
+        return;
+      }
+      u.tx = orderedHall.x;
+      u.ty = orderedHall.y + 36;
+    } else if (!target) {
       const hall = this.buildings.find((b) => b.kind === "barracks" && b.alive && b.team !== u.team && Math.hypot(b.x - u.x, b.y - u.y) < 78);
       if (hall && u.cd <= 0) {
         hall.hp -= Math.max(6, st.damage + dmgBonus - 2);
         u.cd = st.cooldown;
+        this.fx.push({ x: hall.x, y: hall.y - 20, kind: "hit", life: 0.22 });
         if (hall.hp <= 0) this.raze(hall, p.slot);
         return;
       }
@@ -560,6 +597,7 @@ export class Match {
     const enemy = this.nearestEnemy(hero, 260);
     if (enemy) {
       hero.target = enemy.id;
+      hero.hall = "";
       if (Math.hypot(enemy.x - hero.x, enemy.y - hero.y) < 150) this.cast(p, hero, 1, enemy.x, enemy.y, enemy.id);
     } else {
       hero.target = 0;
@@ -602,6 +640,8 @@ export class Match {
       tierWait: Math.max(0, TIER_DELAY[nextTier] - this.time),
       items: p.items,
       cds: this.cds.get(p.slot) ?? [0, 0, 0],
+      focus: this.units.find((u) => u.owner === p.slot && u.kind === "hero" && !u.dead)?.target ?? 0,
+      focusHall: this.units.find((u) => u.owner === p.slot && u.kind === "hero" && !u.dead)?.hall ?? "",
       units: this.units.filter((u) => !u.dead).map((u) => {
         const owner = this.player(u.owner)!;
         return {

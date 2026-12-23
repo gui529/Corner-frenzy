@@ -9,6 +9,8 @@ export class Renderer {
   camX = WORLD / 2;
   camY = WORLD / 2;
   scale = 1;
+  viewW = 800;
+  viewH = 600;
 
   constructor(private atlas: Atlas) {
     this.terrain = document.createElement("canvas");
@@ -32,6 +34,8 @@ export class Renderer {
     canvas.height = Math.floor(h * dpr);
     const short = Math.min(w, h);
     this.scale = short / 560;
+    this.viewW = w;
+    this.viewH = h;
   }
 
   screenToWorld(canvas: HTMLCanvasElement, sx: number, sy: number): { x: number; y: number } {
@@ -64,8 +68,10 @@ export class Renderer {
     const k = 1 - Math.pow(0.001, dt);
     this.camX += (target.x - this.camX) * k;
     this.camY += (target.y - this.camY) * k;
-    this.camX = Math.max(0, Math.min(WORLD, this.camX));
-    this.camY = Math.max(0, Math.min(WORLD, this.camY));
+    const halfW = this.viewW / 2 / this.scale;
+    const halfH = this.viewH / 2 / this.scale;
+    this.camX = halfW * 2 >= WORLD ? WORLD / 2 : Math.max(halfW, Math.min(WORLD - halfW, this.camX));
+    this.camY = halfH * 2 >= WORLD ? WORLD / 2 : Math.max(halfH, Math.min(WORLD - halfH, this.camY));
   }
 
   draw(canvas: HTMLCanvasElement, snap: Snapshot | null): void {
@@ -82,6 +88,8 @@ export class Renderer {
     ctx.translate(-this.camX, -this.camY);
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.terrain, 0, 0);
+    ctx.fillStyle = "rgba(8, 28, 10, 0.18)";
+    ctx.fillRect(0, 0, WORLD, WORLD);
 
     const drawables: { y: number; draw: () => void }[] = [];
     for (const d of this.map.doodads) {
@@ -101,13 +109,13 @@ export class Renderer {
         if (!b.alive && b.kind === "barracks") continue;
         drawables.push({
           y: b.y,
-          draw: () => this.drawBuilding(ctx, b),
+          draw: () => this.drawBuilding(ctx, b, snap?.focusHall === b.id),
         });
       }
       for (const u of snap.units) {
         drawables.push({
           y: u.y,
-          draw: () => this.drawUnit(ctx, u, snap.you),
+          draw: () => this.drawUnit(ctx, u, snap.you, snap.focus === u.id),
         });
       }
       for (const f of snap.fx) {
@@ -115,6 +123,14 @@ export class Renderer {
           y: f.y + 1,
           draw: () => {
             ctx.beginPath();
+            if (f.kind === "hit") {
+              ctx.strokeStyle = "rgba(255, 230, 140, 0.95)";
+              ctx.lineWidth = 3;
+              ctx.moveTo(f.x - 10, f.y + 8);
+              ctx.lineTo(f.x + 12, f.y - 10);
+              ctx.stroke();
+              return;
+            }
             ctx.fillStyle = f.kind === "heal" ? "rgba(120,220,140,0.45)" : "rgba(255,150,60,0.4)";
             ctx.arc(f.x, f.y, f.kind === "nova" ? 70 : 22, 0, Math.PI * 2);
             ctx.fill();
@@ -145,10 +161,17 @@ export class Renderer {
     ctx.strokeRect((this.camX / WORLD) * s - 8, (this.camY / WORLD) * s - 8, 16, 16);
   }
 
-  private drawBuilding(ctx: CanvasRenderingContext2D, b: Snapshot["buildings"][number]): void {
+  private drawBuilding(ctx: CanvasRenderingContext2D, b: Snapshot["buildings"][number], focused = false): void {
     const img = this.atlas[b.sprite] ?? this.atlas.hall_human;
-    const dw = b.kind === "barracks" ? 92 : 78;
+    const dw = b.kind === "barracks" ? 118 : 92;
     const dh = (img.height / img.width) * dw;
+    if (focused) {
+      ctx.strokeStyle = "#ff5a45";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(b.x, b.y + 8, 46, 16, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.drawImage(img, b.x - dw / 2, b.y - dh + 18, dw, dh);
     if (b.kind === "barracks") {
       ctx.fillStyle = TEAM_COLORS[b.slot] ?? "#fff";
@@ -157,18 +180,45 @@ export class Renderer {
     }
   }
 
-  private drawUnit(ctx: CanvasRenderingContext2D, u: Snapshot["units"][number], you: number): void {
+  private drawUnit(ctx: CanvasRenderingContext2D, u: Snapshot["units"][number], you: number, focused = false): void {
     const img = this.atlas[u.sprite] ?? this.atlas.unit_footman;
-    const dh = u.kind === "hero" ? 46 : 34;
+    const dh = u.kind === "hero" ? 62 : 44;
     const dw = (img.width / img.height) * dh;
-    ctx.fillStyle = "rgba(0,0,0,0.28)";
+    ctx.fillStyle = "rgba(0,0,0,0.32)";
     ctx.beginPath();
-    ctx.ellipse(u.x, u.y + 2, dw * 0.35, 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(u.x, u.y + 2, dw * 0.35, 6, 0, 0, Math.PI * 2);
     ctx.fill();
+    if (focused) {
+      ctx.strokeStyle = "#ff5a45";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(u.x, u.y + 2, Math.max(16, dw * 0.42), 8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (u.owner === you) {
+      ctx.strokeStyle = "rgba(244, 239, 226, 0.7)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(u.x, u.y + 2, Math.max(14, dw * 0.38), 7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.drawImage(img, u.x - dw / 2, u.y - dh, dw, dh);
     ctx.fillStyle = TEAM_COLORS[u.owner] ?? "#fff";
     ctx.fillRect(u.x - 8, u.y + 4, 16, 3);
-    if (u.kind === "hero" || u.owner === you) this.bar(ctx, u.x, u.y - dh - 4, u.hp / u.mhp, u.kind === "hero" ? 36 : 24);
+    const enemy = Math.floor(u.owner / 2) !== Math.floor(you / 2);
+    if (enemy) {
+      ctx.strokeStyle = "#ff5a45";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(u.x, u.y + 2, Math.max(14, dw * 0.4), 7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    this.bar(ctx, u.x, u.y - dh - 4, u.hp / u.mhp, u.kind === "hero" ? 40 : 28);
+    if (u.kind === "hero" && u.owner === you) {
+      ctx.fillStyle = "#f4efe2";
+      ctx.font = "12px Trebuchet MS, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Hero", u.x, u.y - dh - 8);
+    }
   }
 
   private bar(ctx: CanvasRenderingContext2D, x: number, y: number, pct: number, w: number): void {

@@ -10,6 +10,7 @@ export type ClientMsg =
   | { t: "hero"; hero: HeroId }
   | { t: "move"; x: number; y: number }
   | { t: "attack"; id: number }
+  | { t: "attackHall"; id: string }
   | { t: "cast"; slot: 0 | 1 | 2; x: number; y: number; id?: number }
   | { t: "rally"; x: number; y: number }
   | { t: "buy"; item: ItemId }
@@ -76,6 +77,8 @@ export interface Snapshot {
   tierWait: number;
   items: ItemId[];
   cds: [number, number, number];
+  focus: number;
+  focusHall: string;
   units: SnapUnit[];
   buildings: SnapBuilding[];
   fx: SnapFx[];

@@ -95,21 +95,74 @@ def save_crop(im: Image.Image, box: tuple[int, int, int, int], name: str, max_si
     print(name, crop.size)
 
 
-def extract(path: Path, names: list[str], max_side: int, min_area: int) -> None:
+def trim(im: Image.Image) -> Image.Image:
+    alpha = im.getchannel("A")
+    box = alpha.getbbox()
+    if not box:
+        raise SystemExit("empty sprite cell")
+    pad = 4
+    l = max(0, box[0] - pad)
+    t = max(0, box[1] - pad)
+    r = min(im.width, box[2] + pad)
+    b = min(im.height, box[3] + pad)
+    return im.crop((l, t, r, b))
+
+
+def keep_largest(im: Image.Image) -> Image.Image:
+    w, h = im.size
+    px = im.load()
+    seen = bytearray(w * h)
+    best: list[tuple[int, int]] = []
+
+    def idx(x: int, y: int) -> int:
+        return y * w + x
+
+    for y in range(h):
+        for x in range(w):
+            if seen[idx(x, y)] or px[x, y][3] < 40:
+                continue
+            stack = [(x, y)]
+            seen[idx(x, y)] = 1
+            blob: list[tuple[int, int]] = []
+            while stack:
+                cx, cy = stack.pop()
+                blob.append((cx, cy))
+                for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
+                    if 0 <= nx < w and 0 <= ny < h and not seen[idx(nx, ny)] and px[nx, ny][3] >= 40:
+                        seen[idx(nx, ny)] = 1
+                        stack.append((nx, ny))
+            if len(blob) > len(best):
+                best = blob
+    keep = set(best)
+    for y in range(h):
+        for x in range(w):
+            if (x, y) not in keep:
+                px[x, y] = (0, 0, 0, 0)
+    return im
+
+
+def extract_grid(path: Path, names: list[str], cols: int, rows: int, max_side: int) -> None:
     sheet = chroma(Image.open(path))
-    found = blobs(sheet, min_area)
-    print(path.name, "blobs", len(found), "expected", len(names))
-    if len(found) < len(names):
-        raise SystemExit(f"not enough sprites in {path.name}: {len(found)}")
-    # Keep the largest N, then restore reading order.
-    ranked = sorted(found, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), reverse=True)[: len(names)]
-    ranked.sort(key=lambda b: (b[1] // 280, b[0]))
-    for box, name in zip(ranked, names):
-        save_crop(sheet, box, name, max_side)
+    if len(names) != cols * rows:
+        raise SystemExit(f"{path.name}: expected {cols * rows} names")
+    cell_w = sheet.width // cols
+    cell_h = sheet.height // rows
+    for i, name in enumerate(names):
+        c, r = i % cols, i // cols
+        cell = sheet.crop((c * cell_w, r * cell_h, (c + 1) * cell_w, (r + 1) * cell_h))
+        crop = trim(keep_largest(cell))
+        scale = max_side / max(crop.size)
+        if scale < 1:
+            crop = crop.resize(
+                (max(1, int(crop.width * scale)), max(1, int(crop.height * scale))),
+                Image.Resampling.LANCZOS,
+            )
+        crop.save(OUT / name, "PNG")
+        print(name, crop.size)
 
 
 def slice_terrain() -> None:
-    sheet = Image.open(SRC / "terrain-tileset.jpg").convert("RGB")
+    sheet = Image.open(SRC / "terrain-tileset-2.jpg").convert("RGB")
     names = [
         "grass", "grass_flowers", "grass_pebbles", "forest",
         "dirt", "road", "moss", "cracked",
@@ -125,45 +178,49 @@ def slice_terrain() -> None:
             r * cell + inset,
             (c + 1) * cell - inset,
             (r + 1) * cell - inset,
-        )).resize((64, 64), Image.Resampling.LANCZOS)
+        )).resize((128, 128), Image.Resampling.LANCZOS)
         tile.save(OUT / f"tile_{name}.png", "PNG")
 
 
 def main() -> None:
     slice_terrain()
-    extract(
-        SRC / "doodads-sheet.jpg",
+    extract_grid(
+        SRC / "doodads-sheet-2.jpg",
         [
             "tree_oak.png", "tree_pine.png", "tree_autumn.png", "tree_dead.png",
             "bush.png", "rocks.png", "rock_moss.png", "fence.png",
             "torch.png", "mine.png", "crate.png", "barrel.png",
         ],
-        110,
-        800,
+        4,
+        3,
+        160,
     )
-    extract(
-        SRC / "buildings-sheet.jpg",
+    extract_grid(
+        SRC / "buildings-sheet-2.jpg",
         [
             "hall_human.png", "hall_orc.png", "hall_undead.png",
             "shrine_elf.png", "vault.png", "shop.png",
         ],
-        180,
-        2000,
+        3,
+        2,
+        256,
     )
-    extract(
-        SRC / "units-sheet.jpg",
+    extract_grid(
+        SRC / "units-sheet-2.jpg",
         [
             "unit_footman.png", "unit_rifle.png", "unit_grunt.png", "unit_ghoul.png",
             "unit_archer.png", "unit_knight.png", "unit_tauren.png", "unit_dryad.png",
         ],
-        84,
-        600,
+        4,
+        2,
+        140,
     )
-    extract(
-        SRC / "heroes-sheet.jpg",
+    extract_grid(
+        SRC / "heroes-sheet-2.jpg",
         ["hero_ember.png", "hero_shade.png", "hero_warden.png", "hero_bulwark.png"],
-        100,
-        800,
+        2,
+        2,
+        180,
     )
 
 

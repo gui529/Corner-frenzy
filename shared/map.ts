@@ -89,7 +89,7 @@ export function buildMap(): GameMap {
       const h = hash(x, y);
       const edge = x < 3 || y < 3 || x >= MAP - 3 || y >= MAP - 3;
       let tile = h % 7 === 0 ? 1 : h % 11 === 0 ? 2 : 0;
-      if (h % 17 === 0) tile = 3;
+      if (h % 19 === 0) tile = 6;
       if (edge) tile = 12;
       tiles[idx(x, y)] = tile;
       if (edge) blocked[idx(x, y)] = 1;
@@ -118,7 +118,7 @@ export function buildMap(): GameMap {
           const tx = x + ox;
           const ty = y + oy;
           if (tx < 2 || ty < 2 || tx >= MAP - 2 || ty >= MAP - 2) continue;
-          tiles[idx(tx, ty)] = Math.abs(ox) + Math.abs(oy) === 0 ? 5 : 4;
+          tiles[idx(tx, ty)] = Math.abs(ox) + Math.abs(oy) === 0 ? 9 : 8;
           blocked[idx(tx, ty)] = 0;
         }
       }
@@ -126,8 +126,16 @@ export function buildMap(): GameMap {
   };
 
   const mid = Math.floor(MAP / 2);
-  paintDisk(mid, mid, 7, 8);
-  paintDisk(mid, mid, 3, 9);
+  paintDisk(mid, mid, 8, 9);
+  paintDisk(mid, mid, 4, 7);
+  // Dark tiled lanes, like the Footmen Frenzy stone courts.
+  for (let y = 3; y < MAP - 3; y++) {
+    for (let x = 3; x < MAP - 3; x++) {
+      const onLane = Math.abs(x - mid) <= 2 || Math.abs(y - mid) <= 2;
+      const court = (x < 16 || x > MAP - 17) && (y < 16 || y > MAP - 17);
+      if (onLane || court) tiles[idx(x, y)] = court ? 7 : 9;
+    }
+  }
 
   // Side ponds, like a Warcraft melee map's water cuts.
   paintDisk(mid, 8, 3, 11, true);
@@ -138,7 +146,7 @@ export function buildMap(): GameMap {
   const buildings: MapBuilding[] = [];
   for (let team = 0; team < 4; team++) {
     const o = cornerOrigin(team);
-    paintDisk(o.x, o.y, 6, 6);
+    paintDisk(o.x, o.y, 6, 9);
     paintRoad(o.x, o.y, mid, mid);
     const dx = team === 0 || team === 2 ? 1 : -1;
     const dy = team === 0 || team === 1 ? 1 : -1;
@@ -155,7 +163,7 @@ export function buildMap(): GameMap {
         y: by * TILE + TILE / 2,
         sprite: "hall_human",
       });
-      paintDisk(bx, by, 2, 7);
+      paintDisk(bx, by, 2, 8);
     }
     buildings.push({
       id: `h${team}`,
@@ -177,14 +185,14 @@ export function buildMap(): GameMap {
     for (let x = 4; x < MAP - 4; x++) {
       if (blocked[idx(x, y)]) continue;
       const tile = tiles[idx(x, y)];
-      if (tile === 4 || tile === 5 || tile === 6 || tile === 7 || tile === 8 || tile === 9) continue;
+      if (tile === 4 || tile === 5 || tile === 7 || tile === 8 || tile === 9) continue;
       const h = hash(x + 9, y + 3);
       const nearBase = [0, 1, 2, 3].some((team) => {
         const o = cornerOrigin(team);
         return Math.hypot(x - o.x, y - o.y) < 8;
       });
       if (nearBase || Math.hypot(x - mid, y - mid) < 9) continue;
-      if (h % 23 === 0) {
+      if (h % 37 === 0) {
         doodads.push({
           sprite: h % 2 === 0 ? "tree_oak" : h % 3 === 0 ? "tree_pine" : "tree_autumn",
           x: x * TILE + 16,
