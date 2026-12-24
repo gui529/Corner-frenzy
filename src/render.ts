@@ -12,7 +12,7 @@ export class Renderer {
   scale = 1;
   viewW = 800;
   viewH = 600;
-  aim: { x: number; y: number; range: number; tone: "enemy" | "ally" | "self" | "attack" } | null = null;
+  aim: { x: number; y: number; range: number; tone: "enemy" | "ally" | "self" | "attack"; line?: boolean } | null = null;
   world: WorldView | null = null;
 
   constructor(private atlas: Atlas) {

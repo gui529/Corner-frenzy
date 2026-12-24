@@ -91,7 +91,7 @@ export class WorldView {
     return { x: (v.x * 0.5 + 0.5) * this.viewW, y: (-v.y * 0.5 + 0.5) * this.viewH };
   }
 
-  sync(snap: Snapshot | null, atlas: Atlas, aim: { x: number; y: number; range: number; tone: string } | null, now: number): void {
+  sync(snap: Snapshot | null, atlas: Atlas, aim: { x: number; y: number; range: number; tone: string; line?: boolean } | null, now: number): void {
     const dt = this.lastNow ? Math.min(0.05, (now - this.lastNow) / 1000) : 0.016;
     this.lastNow = now;
     const seen = new Set<number>();
@@ -151,7 +151,7 @@ export class WorldView {
         this.aimRing.visible = true;
         this.aimRing.position.set(hero.x, 0.4, hero.y);
         this.aimRing.scale.setScalar(aim.range);
-        const showLine = aim.tone !== "self";
+        const showLine = aim.tone !== "self" && aim.line !== false;
         this.aimLine.visible = showLine;
         if (showLine) {
           const pos = this.aimLine.geometry.getAttribute("position") as THREE.BufferAttribute;

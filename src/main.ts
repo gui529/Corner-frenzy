@@ -31,6 +31,7 @@ let aiming: {
   startY: number;
   dragged: boolean;
 } | null = null;
+let aimAt: { clientX: number; clientY: number } | null = null;
 
 const POWER_ICON: Record<string, string> = {
   Cinderbolt: `<svg viewBox="0 0 32 32"><path d="M18 3 8 18h7l-1 11 12-17h-8z"/></svg>`,
@@ -118,7 +119,7 @@ function renderMenu(): void {
     <main class="screen">
       <p class="lede">Four corners. Two captains each.</p>
       <h1 class="hero-title">Corner Frenzy</h1>
-      <p class="lede">Barracks spill armies toward the middle. On a phone the match plays in landscape. Hold the left stick to move your hero, the way Wild Rift does. Tap an enemy to attack. Army orders the spawned units.</p>
+      <p class="lede">Barracks spill armies toward the middle. On a phone the match plays in landscape. Hold the left stick to move your hero, the way Wild Rift does. Hold Attack to see the circle, drag onto an enemy, then release. Army orders the spawned units.</p>
       <div class="card">
         <label>Name</label>
         <input id="name" maxlength="16" value="Captain" autocomplete="nickname" />
@@ -213,7 +214,7 @@ function renderGameShell(): void {
         <div class="pill"><b id="gold">0</b> gold · <span id="meta">Tier 0</span><div class="teams" id="teams"></div></div>
       </div>
       <div class="banner" id="banner"></div>
-      <div class="hint" id="hint">Hold the stick to move. Tap a power to cast, or drag it to aim.</div>
+      <div class="hint" id="hint">Hold the stick to move. Hold Attack, drag onto an enemy, then release.</div>
       <canvas class="minimap" id="minimap" width="108" height="108"></canvas>
       <div class="stick" id="stick"><i id="knob"></i></div>
       <div class="hero-panel">
@@ -411,21 +412,33 @@ function clearAimDraw(): void {
 
 function endAim(cancel: boolean): void {
   aiming = null;
+  aimAt = null;
   clearAimDraw();
   if (cancel) setHint("Cancelled.");
 }
 
-function updateAim(ev: PointerEvent): void {
+function updateAim(ev: { clientX: number; clientY: number }): void {
   if (!aiming || !snap?.hero || !renderer) return;
+  aimAt = { clientX: ev.clientX, clientY: ev.clientY };
   const me = heroUnit();
   if (!me) return;
   const moved = Math.hypot(ev.clientX - aiming.startX, ev.clientY - aiming.startY);
   if (moved > 14) aiming.dragged = true;
-  const world = worldFromEvent(ev);
-  if (!world) return;
+  const canvas = document.querySelector<HTMLCanvasElement>("#view");
+  if (!canvas) return;
+  const local = pointerOn(canvas, ev.clientX, ev.clientY);
+  const world = renderer.screenToWorld(canvas, local.x, local.y);
   const hero = HEROES[snap.hero];
   if (aiming.kind === "attack") {
-    renderer.aim = { x: world.x, y: world.y, range: Math.max(hero.acquire, hero.range + 40), tone: "attack" };
+    const range = Math.max(hero.acquire, hero.range + 40);
+    if (!aiming.dragged) {
+      renderer.aim = { x: me.x, y: me.y, range, tone: "attack", line: false };
+      return;
+    }
+    const hit = pickUnit(world.x, world.y);
+    const team = Math.floor(snap.you / 2);
+    const foe = hit && hit.team !== team ? hit : undefined;
+    renderer.aim = { x: foe?.x ?? world.x, y: foe?.y ?? world.y, range, tone: "attack", line: true };
     return;
   }
   const aim = hero.aim[aiming.slot];
@@ -466,6 +479,7 @@ function releaseAim(ev: PointerEvent): void {
   const backOnButton = !!button && overEl(button, ev);
   const onCancel = !!cancel && !cancel.hidden && overEl(cancel, ev);
   aiming = null;
+  aimAt = null;
   clearAimDraw();
   if (!me || onCancel || (dragged && backOnButton)) {
     setHint("Cancelled.");
@@ -473,7 +487,7 @@ function releaseAim(ev: PointerEvent): void {
   }
   if (kind === "attack") {
     if (!dragged) {
-      attackNearest();
+      setHint("Hold Attack, drag onto the enemy you want, then release.");
       return;
     }
     const world = worldFromEvent(ev);
@@ -488,8 +502,7 @@ function releaseAim(ev: PointerEvent): void {
       send({ t: "attackHall", id: hall.id });
       setHint("Attacking that barracks.");
     } else {
-      send({ t: "order", who: "hero", kind: "attackMove", x: world.x, y: world.y });
-      setHint("Attack-moving there.");
+      setHint("Drag onto the enemy you want.");
     }
     return;
   }
@@ -561,7 +574,7 @@ function bindAttack(): void {
     btn.setPointerCapture(ev.pointerId);
     showCancel(true);
     updateAim(ev);
-    setHint("Release to attack the nearest enemy. Drag to choose a target.");
+    setHint("Hold to see the circle. Drag onto an enemy, then release.");
     ev.preventDefault();
   });
   btn.addEventListener("pointermove", (ev) => {
@@ -573,30 +586,6 @@ function bindAttack(): void {
     releaseAim(ev);
   });
   btn.addEventListener("pointercancel", () => endAim(true));
-}
-
-function attackNearest(): void {
-  if (!snap) return;
-  const me = snap.units.find((u) => u.owner === snap!.you && u.kind === "hero");
-  if (!me) return;
-  const team = Math.floor(snap.you / 2);
-  const foe = snap.units
-    .filter((u) => u.team !== team)
-    .sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0];
-  if (foe) {
-    send({ t: "attack", id: foe.id });
-    setHint("Attacking the nearest enemy.");
-    return;
-  }
-  const hall = snap.buildings
-    .filter((b) => b.kind === "barracks" && b.alive && b.team !== team)
-    .sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0];
-  if (hall) {
-    send({ t: "attackHall", id: hall.id });
-    setHint("Attacking the nearest barracks.");
-    return;
-  }
-  setHint("No enemy in sight.");
 }
 
 function onKey(ev: KeyboardEvent): void {
@@ -831,6 +820,7 @@ function frame(now: number): void {
     const alpha = local ? 1 : Math.min(1, (now - snapAt) / 125);
     const drawn = renderer.interpolate(prevSnap, snap, alpha);
     renderer.follow(drawn, dt);
+    if (aiming && aimAt) updateAim(aimAt);
     renderer.draw(canvas, drawn);
     const mini = document.querySelector<HTMLCanvasElement>("#minimap");
     if (mini) renderer.drawMinimap(mini, snap);
