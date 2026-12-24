@@ -5,6 +5,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { TICK_HZ, SNAP_HZ } from "../shared/data";
 import { Match } from "../shared/sim";
 import type { ClientMsg, LobbySlot, ServerMsg } from "../shared/protocol";
+import { cannonRoomCount, createCannonWss } from "./cannon";
 
 const PORT = Number(process.env.PORT || 43174);
 const HOST = process.env.HOST || "0.0.0.0";
@@ -191,6 +192,10 @@ const mime: Record<string, string> = {
   ".png": "image/png",
   ".svg": "image/svg+xml",
   ".json": "application/json",
+  ".glb": "model/gltf-binary",
+  ".gltf": "model/gltf+json",
+  ".jpg": "image/jpeg",
+  ".webp": "image/webp",
 };
 
 const server = createServer((req, res) => {
@@ -200,6 +205,7 @@ const server = createServer((req, res) => {
     res.end(JSON.stringify({
       ok: true,
       rooms: rooms.size,
+      cannonRooms: cannonRoomCount(),
       players: clients.size,
       uptime: Math.round((Date.now() - startedAt) / 1000),
     }));
@@ -221,7 +227,20 @@ const server = createServer((req, res) => {
   res.end(readFileSync(file));
 });
 
-const wss = new WebSocketServer({ server, path: "/ws" });
+const wss = new WebSocketServer({ noServer: true });
+const cannonWss = createCannonWss();
+server.on("upgrade", (req, socket, head) => {
+  const path = req.url?.split("?")[0];
+  if (path === "/ws") {
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
+    return;
+  }
+  if (path === "/cannon-ws") {
+    cannonWss.handleUpgrade(req, socket, head, (ws) => cannonWss.emit("connection", ws, req));
+    return;
+  }
+  socket.destroy();
+});
 wss.on("connection", (ws) => {
   const client: Client = { id: Math.random().toString(36).slice(2), ws, name: "", room: null, slot: -1 };
   clients.set(ws, client);

@@ -8,7 +8,7 @@
     "build": "vite build",
     "start": "tsx server/index.ts",
     "sprites": "python3 scripts/extract_sprites.py",
-    "test": "tsx scripts/orders-test.ts"
+    "test": "tsx scripts/orders-test.ts && tsx scripts/cannon-test.ts"
   },
   "engines": {
     "node": ">=22"

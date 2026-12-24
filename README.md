@@ -35,6 +35,23 @@ npm start
 
 The game server listens on `PORT`, or `43174` when `PORT` is unset, and serves the built client plus the match socket. `GET /healthz` is the health check.
 
+## Cannon Shootout
+
+Four sides sit around the water: South, East, North, and West. Aim a cannon, set powder, and fire. Cannonballs arc. A side is out when its ship is sunk. The last side standing wins. Teammates share a hull and cannot damage their own ship. The server decides hits, health, elimination, and the winner. Clients only send aim and fire.
+
+The host picks the room size:
+
+- **1 vs 1 vs 1 vs 1** seats one gunner on each side, 4 players.
+- **2 vs 2 vs 2 vs 2** seats two gunners on each side, 8 players. Both players on a side can aim and fire.
+
+Open Cannon Shootout from the game picker, or go to `cannon.html`. Production serves that page from the same Node process and uses `/cannon-ws`.
+
+- **Practice** fills every empty seat with computer gunners so one person can play either mode alone.
+- **Create room** gives a 4-letter code. A friend joins a side that still has an open seat. Empty seats fill with computers when the host starts.
+- On a phone the battle plays in landscape. The cannon menu and room lobby stay in the phone's normal orientation.
+
+Ships, cannons, cannonballs, docks, palms, and forts come from the Kenney Pirate Kit, released under CC0. License text sits next to the models in `public/models/kenney-pirate/LICENSE.txt`. Credit Kenney (www.kenney.nl).
+
 ## Render
 
 Dungeon Tamers is hosted on Render as one Node web service: the same process serves the browser client and the online rooms. Corner Frenzy uses that same shape.

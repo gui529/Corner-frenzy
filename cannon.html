@@ -6,26 +6,14 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#10202c" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#0b2433" />
     <title>Cannon Shootout</title>
-    <link rel="stylesheet" href="./src/style.css" />
+    <link rel="stylesheet" href="./src/cannon/style.css" />
   </head>
   <body>
-    <main class="screen">
-      <p class="lede">Four sides. 1 vs 1 vs 1 vs 1, or 2 vs 2 vs 2 vs 2.</p>
-      <h1 class="hero-title">Cannon Shootout</h1>
-      <p class="lede">This match is still being built. Aim, power, and online rooms will land on this page. The models are Kenney's Pirate Kit, released under CC0.</p>
-      <div class="card">
-        <p class="lede" style="margin:0">You can go back and play Footmen Frenzy while the cannons are finished.</p>
-        <div class="row" style="margin-top:12px">
-          <button type="button" id="all-games">All games</button>
-        </div>
-      </div>
-    </main>
-    <script>
-      document.querySelector("#all-games").addEventListener("click", () => {
-        location.href = "./";
-      });
-    </script>
+    <div id="app"></div>
+    <script type="module" src="./src/cannon/main.ts"></script>
   </body>
 </html>

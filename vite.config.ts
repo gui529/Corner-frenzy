@@ -10,6 +10,10 @@ export default defineConfig({
         target: "ws://127.0.0.1:43174",
         ws: true,
       },
+      "/cannon-ws": {
+        target: "ws://127.0.0.1:43174",
+        ws: true,
+      },
     },
   },
   build: {

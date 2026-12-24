@@ -131,7 +131,7 @@ function renderHall(): void {
           <span>Armies wait at the base until you call them. Hold Attack, drag onto an enemy, then release.</span>
         </button>
         <button class="game-card cannons" id="cannons" type="button">
-          <small>Being built · 4 sides</small>
+          <small>4 sides · up to 8 players</small>
           <strong>Cannon Shootout</strong>
           <span>Play 1 vs 1 vs 1 vs 1, or 2 vs 2 vs 2 vs 2. Aim, set the power, and sink the other sides.</span>
         </button>
