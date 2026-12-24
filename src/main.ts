@@ -131,9 +131,9 @@ function renderHall(): void {
           <span>Barracks spill armies toward the middle. Hold Attack, drag onto an enemy, then release.</span>
         </button>
         <button class="game-card cannons" id="cannons" type="button">
-          <small>Being built · 2 players</small>
+          <small>Being built · 4 sides</small>
           <strong>Cannon Shootout</strong>
-          <span>Aim a cannon, set the power, and sink the other ship before they sink yours.</span>
+          <span>Play 1 vs 1 vs 1 vs 1, or 2 vs 2 vs 2 vs 2. Aim, set the power, and sink the other sides.</span>
         </button>
       </div>
     </main>`;
