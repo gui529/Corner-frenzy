@@ -22,7 +22,7 @@ const HEIGHT: Record<string, number> = {
   hero_shade: 90,
   hero_warden: 96,
   hero_bulwark: 98,
-  unit_footman: 74,
+  unit_footman: 50,
   unit_rifle: 72,
   unit_knight: 80,
   unit_grunt: 76,

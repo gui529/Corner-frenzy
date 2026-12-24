@@ -214,6 +214,7 @@ export class Match {
     else if (msg.t === "rally") {
       p.rallyX = clampPoint(msg.x);
       p.rallyY = clampPoint(msg.y);
+      this.issue(p, "army", "attackMove", p.rallyX, p.rallyY);
     } else if (msg.t === "cast") {
       const hero = this.heroOf(slot);
       if (hero) this.beginCast(p, hero, msg.slot, msg.x, msg.y, msg.id ?? 0);
@@ -713,20 +714,37 @@ export class Match {
     const living = this.units.filter((u) => u.owner === p.slot && u.kind === "unit" && !u.dead).length;
     if (living >= 14) return;
     const st = unitStats(p.race, p.tier);
+    const spot = this.spawnSpot(hall, living);
     const unit = this.makeEnt({
       owner: p.slot,
       team: p.team,
       kind: "unit",
-      x: hall.x + (p.slot % 2 === 0 ? 30 : -30),
-      y: hall.y + 34,
+      x: spot.x,
+      y: spot.y,
       hp: st.hp,
       mana: 0,
       hero: null,
-      order: "attackMove",
-      tx: p.rallyX,
-      ty: p.rallyY,
+      order: "hold",
+      tx: spot.x,
+      ty: spot.y,
     });
     this.units.push(unit);
+  }
+
+  private spawnSpot(hall: Bld, index: number): { x: number; y: number } {
+    const inwardX = hall.x < WORLD / 2 ? 1 : -1;
+    const inwardY = hall.y < WORLD / 2 ? 1 : -1;
+    for (let n = 0; n < 16; n++) {
+      const slot = index + n;
+      const col = slot % 4;
+      const row = Math.floor(slot / 4);
+      const x = clampPoint(hall.x + inwardX * (28 + col * 24));
+      const y = clampPoint(hall.y + inwardY * (58 + row * 24));
+      if (!isBlockedWorld(this.map, x, y) && !this.units.some((u) => !u.dead && Math.hypot(u.x - x, u.y - y) < 20)) {
+        return { x, y };
+      }
+    }
+    return { x: clampPoint(hall.x + inwardX * 36), y: clampPoint(hall.y + inwardY * 72) };
   }
 
   private act(u: Ent): void {
@@ -972,7 +990,7 @@ export class Match {
       const side = (u.id % 2 === 0 ? 1 : -1) * step;
       const nx = u.x + (-dy / len) * side;
       const ny = u.y + (dx / len) * side;
-      if (!isBlockedWorld(this.map, nx, ny)) {
+      if (!isBlockedWorld(this.map, nx, ny) && !this.overlaps(u, nx, ny, radius)) {
         u.x = nx;
         u.y = ny;
       }
@@ -982,6 +1000,7 @@ export class Match {
   private overlaps(u: Ent, x: number, y: number, radius: number): boolean {
     for (const o of this.units) {
       if (o.id === u.id || o.dead) continue;
+      if (u.team === o.team && (u.kind === "hero" || o.kind === "hero")) continue;
       const need = radius + (o.kind === "hero" ? 15 : 11) - 2;
       if (Math.hypot(o.x - x, o.y - y) < need) return true;
     }
@@ -1028,6 +1047,11 @@ export class Match {
     if (foeHall && this.time > 70) {
       p.rallyX = foeHall.x;
       p.rallyY = foeHall.y;
+    }
+    const waiting = this.commanded(p.slot, "army").some((u) => u.order === "hold");
+    if (waiting && this.time > 16) {
+      const dest = foeHall && this.time > 70 ? foeHall : { x: WORLD / 2, y: WORLD / 2 };
+      this.issue(p, "army", "attackMove", dest.x, dest.y);
     }
   }
 

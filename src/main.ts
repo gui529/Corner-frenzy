@@ -195,7 +195,7 @@ function renderMenu(): void {
           </div>
           <button id="all-games" type="button">All games</button>
         </div>
-        <p class="lede">Barracks spill armies toward the middle. Hold Attack, drag onto an enemy, then release.</p>
+        <p class="lede">Barracks spawn armies that wait at the base. Call them to you, or send them to a rally point. Hold Attack, drag onto an enemy, then release.</p>
       </div>
       <div class="card">
         <label>Name</label>
@@ -306,6 +306,7 @@ function renderGameShell(): void {
         <button id="stop">Stop</button>
         <button id="hold">Hold</button>
         <button id="army">Army</button>
+        <button id="call">Call</button>
         <button id="rally">Rally</button>
         <button id="tech">Tech</button>
         <button id="shop-toggle">Shop</button>
@@ -347,11 +348,21 @@ function renderGameShell(): void {
     setHint("Holding. Units attack in range and do not chase.");
   });
   document.querySelector("#army")!.addEventListener("click", () => arm("army", "Army: tap an enemy, an ally, or the ground."));
+  document.querySelector("#call")!.addEventListener("click", () => {
+    const hero = snap?.units.find((u) => u.owner === snap!.you && u.kind === "hero");
+    if (!hero) {
+      setHint("Your hero is down. The army stays at the base.");
+      return;
+    }
+    send({ t: "smart", who: "army", x: hero.x, y: hero.y, id: hero.id });
+    clearArm();
+    setHint("Army coming to you. They attack enemies on the way.");
+  });
   document.querySelector("#rally")!.addEventListener("click", () => {
     rallyMode = !rallyMode;
     clearArm();
     document.querySelector("#rally")?.classList.toggle("armed", rallyMode);
-    if (rallyMode) setHint("Rally: tap where new units should attack-move.");
+    if (rallyMode) setHint("Rally: tap a point. The army walks there and attacks enemies on the way.");
   });
   document.querySelector("#tech")!.addEventListener("click", openTech);
   window.addEventListener("resize", () => renderer?.resize(canvas));
@@ -816,7 +827,7 @@ function issueAt(x: number, y: number): void {
     rallyMode = false;
     const btn = document.querySelector("#rally");
     btn?.classList.remove("armed");
-    setHint("New units will attack-move to the rally point.");
+    setHint("Army walking to the rally point. They attack enemies on the way.");
     return;
   }
   const hit = pickUnit(x, y);

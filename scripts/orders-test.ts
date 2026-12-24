@@ -1,4 +1,4 @@
-import { armorFactor } from "../shared/data";
+import { armorFactor, WORLD } from "../shared/data";
 import { Match } from "../shared/sim";
 
 function assert(cond: unknown, message: string): void {
@@ -82,6 +82,93 @@ assert(Math.abs(armorFactor(2) - 1 / 1.12) < 1e-6, "2 armor uses the Warcraft II
   }
   assert(ticks >= 40, "first unit should take at least 2 seconds");
   assert(owner.spawnCd > 5.5, "later units should wait about 6.4 seconds");
+}
+
+{
+  const match = started();
+  const owner = match.players.find((p) => p.slot === 0)!;
+  owner.spawnCd = 0;
+  match.step();
+  const unit = match.units.find((u) => u.owner === 0 && u.kind === "unit");
+  const hall = match.buildings.find((b) => b.kind === "barracks" && b.slot === 0);
+  assert(unit && hall, "a unit should spawn at the barracks");
+  assert(unit!.order === "hold", "a new unit should wait at the base");
+  const spawnedX = unit!.x;
+  const spawnedY = unit!.y;
+  for (let i = 0; i < 40; i++) match.step();
+  assert(Math.hypot(unit!.x - spawnedX, unit!.y - spawnedY) < 8, "a waiting unit should stay at the base");
+  assert(Math.hypot(unit!.x - WORLD / 2, unit!.y - WORLD / 2) > 200, "a new unit should not walk to the middle");
+}
+
+{
+  const match = started();
+  const owner = match.players.find((p) => p.slot === 0)!;
+  owner.spawnCd = 0;
+  match.step();
+  const unit = match.units.find((u) => u.owner === 0 && u.kind === "unit")!;
+  const captain = hero(match, 0);
+  const foe = hero(match, 2);
+  unit.x = 500;
+  unit.y = 700;
+  captain.x = 760;
+  captain.y = 700;
+  captain.order = "hold";
+  foe.x = 620;
+  foe.y = 700;
+  foe.order = "hold";
+  const hp = foe.hp;
+  match.command(0, { t: "smart", who: "army", x: captain.x, y: captain.y, id: captain.id });
+  for (let i = 0; i < 50; i++) match.step();
+  assert(foe.hp < hp, "called units should attack an enemy on the way to the hero");
+}
+
+{
+  const match = started();
+  const owner = match.players.find((p) => p.slot === 0)!;
+  owner.spawnCd = 0;
+  match.step();
+  const unit = match.units.find((u) => u.owner === 0 && u.kind === "unit")!;
+  const foe = hero(match, 2);
+  unit.x = 500;
+  unit.y = 700;
+  foe.x = 620;
+  foe.y = 700;
+  foe.order = "hold";
+  const hp = foe.hp;
+  match.command(0, { t: "rally", x: 760, y: 700 });
+  for (let i = 0; i < 50; i++) match.step();
+  assert(foe.hp < hp, "rally should send the army through enemies on the way");
+}
+
+{
+  const match = started();
+  const owner = match.players.find((p) => p.slot === 0)!;
+  owner.spawnCd = 0;
+  match.step();
+  const captain = hero(match, 0);
+  const startX = captain.x;
+  const startY = captain.y;
+  match.command(0, { t: "steer", x: 1, y: 0 });
+  for (let i = 0; i < 20; i++) match.step();
+  assert(Math.hypot(captain.x - startX, captain.y - startY) > 30, "a spawned footman must not pin the hero at the barracks");
+}
+
+{
+  const match = started();
+  const owner = match.players.find((p) => p.slot === 0)!;
+  for (let n = 0; n < 4; n++) {
+    owner.spawnCd = 0;
+    match.step();
+  }
+  const army = match.units.filter((u) => u.owner === 0 && u.kind === "unit");
+  assert(army.length === 4, "four footmen should spawn");
+  const spots = new Set(army.map((u) => `${Math.round(u.x)},${Math.round(u.y)}`));
+  assert(spots.size === 4, "spawned footmen should not stack on one point");
+  match.command(0, { t: "rally", x: 620, y: 620 });
+  for (let i = 0; i < 160; i++) match.step();
+  for (const unit of army) {
+    assert(Math.hypot(unit.x - 620, unit.y - 620) < 70, "a rallied army should arrive near the rally point");
+  }
 }
 
 console.log("orders ok");
