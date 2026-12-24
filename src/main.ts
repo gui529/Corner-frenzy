@@ -3,7 +3,7 @@ import { Match } from "../shared/sim";
 import type { ClientMsg, ServerMsg, Snapshot } from "../shared/protocol";
 import { loadAtlas } from "./assets";
 import { loadCharacters } from "./models";
-import { lockLandscape, pointerOn, watchOrientation } from "./orient";
+import { lockLandscape, pointerOn, setLandscapePlay, watchOrientation } from "./orient";
 import { Renderer } from "./render";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
@@ -114,12 +114,89 @@ function connect(): Promise<void> {
   });
 }
 
-function renderMenu(): void {
+let frenzyReady = false;
+let frameStarted = false;
+
+function renderHall(): void {
+  setLandscapePlay(false);
+  document.title = "Online Games";
   app.innerHTML = `
     <main class="screen">
-      <p class="lede">Four corners. Two captains each.</p>
-      <h1 class="hero-title">Corner Frenzy</h1>
-      <p class="lede">Barracks spill armies toward the middle. On a phone the match plays in landscape. Hold the left stick to move your hero, the way Wild Rift does. Hold Attack to see the circle, drag onto an enemy, then release. Army orders the spawned units.</p>
+      <p class="lede">Pick a game. Each one is played online with a room code, or alone in practice.</p>
+      <h1 class="hero-title">Online Games</h1>
+      <div class="game-grid">
+        <button class="game-card footmen" id="footmen" type="button">
+          <small>4 corners · up to 8 players</small>
+          <strong>Footmen Frenzy</strong>
+          <span>Barracks spill armies toward the middle. Hold Attack, drag onto an enemy, then release.</span>
+        </button>
+        <button class="game-card cannons" id="cannons" type="button">
+          <small>Being built · 2 players</small>
+          <strong>Cannon Shootout</strong>
+          <span>Aim a cannon, set the power, and sink the other ship before they sink yours.</span>
+        </button>
+      </div>
+    </main>`;
+  document.querySelector("#footmen")!.addEventListener("click", () => {
+    void enterFootmen();
+  });
+  document.querySelector("#cannons")!.addEventListener("click", () => {
+    location.href = "./cannon.html";
+  });
+}
+
+async function enterFootmen(): Promise<void> {
+  setLandscapePlay(true);
+  document.title = "Corner Frenzy";
+  if (frenzyReady) {
+    renderMenu();
+    return;
+  }
+  app.innerHTML = `<main class="screen"><h1 class="hero-title">Footmen Frenzy</h1><p class="lede" id="load">Loading sprites…</p></main>`;
+  try {
+    const atlas = await loadAtlas((n) => {
+      const el = document.querySelector("#load");
+      if (el) el.textContent = `Loading sprites… ${Math.round(n * 100)}%`;
+    });
+    const loadEl = document.querySelector("#load");
+    if (loadEl) loadEl.textContent = "Loading models…";
+    await loadCharacters((n) => {
+      const el = document.querySelector("#load");
+      if (el) el.textContent = `Loading models… ${Math.round(n * 100)}%`;
+    });
+    renderer = new Renderer(atlas);
+    await connect();
+    frenzyReady = true;
+    const armLandscape = () => {
+      void lockLandscape();
+      window.removeEventListener("pointerdown", armLandscape);
+    };
+    window.addEventListener("pointerdown", armLandscape);
+    if (!frameStarted) {
+      frameStarted = true;
+      requestAnimationFrame(frame);
+    }
+    renderMenu();
+  } catch (err) {
+    app.innerHTML = `<main class="screen"><h1 class="hero-title">Could not load Footmen Frenzy</h1><p class="lede">${String(err)}</p><button id="back-hall">All games</button></main>`;
+    document.querySelector("#back-hall")!.addEventListener("click", () => renderHall());
+  }
+}
+
+function renderMenu(): void {
+  document.title = "Corner Frenzy";
+  app.innerHTML = `
+    <main class="screen menu-screen">
+      <div class="menu-copy">
+        <div class="menu-head">
+          <div>
+            <p class="lede">Four corners. Two captains each.</p>
+            <h1 class="hero-title">Footmen Frenzy</h1>
+          </div>
+          <button id="all-games" type="button">All games</button>
+        </div>
+        <p class="lede">Barracks spill armies toward the middle. Hold Attack, drag onto an enemy, then release.</p>
+      </div>
       <div class="card">
         <label>Name</label>
         <input id="name" maxlength="16" value="Captain" autocomplete="nickname" />
@@ -155,6 +232,7 @@ function renderMenu(): void {
     }
     send({ t: "join", name: name(), code });
   });
+  document.querySelector("#all-games")!.addEventListener("click", () => renderHall());
 }
 
 function renderLobby(msg: Extract<ServerMsg, { t: "lobby" }>): void {
@@ -839,33 +917,12 @@ function showDisconnect(): void {
   document.querySelector("#again")!.addEventListener("click", () => renderMenu());
 }
 
-async function boot(): Promise<void> {
+function boot(): void {
   watchOrientation();
-  const armLandscape = () => {
-    void lockLandscape();
-    window.removeEventListener("pointerdown", armLandscape);
-  };
-  window.addEventListener("pointerdown", armLandscape);
-  app.innerHTML = `<main class="screen"><h1 class="hero-title">Corner Frenzy</h1><p class="lede" id="load">Loading sprites…</p></main>`;
-  const atlas = await loadAtlas((n) => {
-    const el = document.querySelector("#load");
-    if (el) el.textContent = `Loading sprites… ${Math.round(n * 100)}%`;
-  });
-  const loadEl = document.querySelector("#load");
-  if (loadEl) loadEl.textContent = "Loading models…";
-  await loadCharacters((n) => {
-    const el = document.querySelector("#load");
-    if (el) el.textContent = `Loading models… ${Math.round(n * 100)}%`;
-  });
-  renderer = new Renderer(atlas);
-  await connect();
-  renderMenu();
-  requestAnimationFrame(frame);
+  renderHall();
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) last = performance.now();
   });
 }
 
-boot().catch((err) => {
-  app.innerHTML = `<main class="screen"><h1 class="hero-title">Could not load</h1><p class="lede">${String(err)}</p></main>`;
-});
+boot();

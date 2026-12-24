@@ -1,6 +1,9 @@
-# Corner Frenzy
+# Online Games
 
-A phone-friendly browser battle inspired by the Warcraft III custom map Footmen Frenzy. Four corners, two captains per corner, barracks that spawn armies on their own about every 6 seconds, heroes, gold from kills, and a last team standing.
+A small collection of phone-friendly online browser games. The first screen is the game picker.
+
+- **Footmen Frenzy** (Corner Frenzy) is playable now. It is a battle inspired by the Warcraft III custom map Footmen Frenzy. Four corners, two captains per corner, barracks that spawn armies on their own about every 6 seconds, heroes, gold from kills, and a last team standing.
+- **Cannon Shootout** is the second game. Aim a cannon, set the power, and sink the other ship. The match page is `cannon.html`.
 
 Art and names are original. The map uses painted terrain tiles, trees, and halls. Heroes and army units use the Gobkit Free Character Pack Vol.3, low-poly rigged models released under CC0. Team rings and a light team tint mark who owns each unit.
 
@@ -11,7 +14,7 @@ npm install
 npm run dev
 ```
 
-Open `http://127.0.0.1:43173`.
+Open `http://127.0.0.1:43173` and choose a game.
 
 On a phone the game plays in landscape. If the browser cannot lock rotation, the page turns sideways so the match still uses the wide layout. Turn the phone sideways to hold it normally.
 

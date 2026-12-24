@@ -1,4 +1,10 @@
 const root = document.documentElement;
+let landscapePlay = false;
+
+export function setLandscapePlay(on: boolean): void {
+  landscapePlay = on;
+  syncOrientation();
+}
 
 function phonePortrait(): boolean {
   const touch = matchMedia("(pointer: coarse)").matches || matchMedia("(hover: none)").matches;
@@ -12,7 +18,7 @@ export function forcedLandscape(): boolean {
 }
 
 export function syncOrientation(): void {
-  const force = phonePortrait();
+  const force = landscapePlay && phonePortrait();
   const changed = force !== forcedLandscape();
   root.classList.toggle("force-landscape", force);
   if (changed) window.dispatchEvent(new Event("resize"));
