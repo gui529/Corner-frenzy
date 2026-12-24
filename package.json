@@ -5,10 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently -k \"tsx watch server/index.ts\" \"vite --host 127.0.0.1 --port 43173\"",
-    "build": "vite build",
+    "build": "vite build && node scripts/game-assets.mjs",
     "start": "tsx server/index.ts",
     "sprites": "python3 scripts/extract_sprites.py",
-    "test": "tsx scripts/orders-test.ts && tsx scripts/cannon-test.ts"
+    "test": "tsx games/footmen-frenzy/orders-test.ts && tsx games/cannon-shootout/cannon-test.ts"
   },
   "engines": {
     "node": ">=22"

@@ -11,9 +11,9 @@ import {
   clamp,
   sideOf,
   type CannonMode,
-} from "../../shared/cannon/data";
-import type { CannonClientMsg, CannonLobbySlot, CannonServerMsg } from "../../shared/cannon/protocol";
-import { CannonMatch, practiceRoster } from "../../shared/cannon/sim";
+} from "../shared/data";
+import type { CannonClientMsg, CannonLobbySlot, CannonServerMsg } from "../shared/protocol";
+import { CannonMatch, practiceRoster } from "../shared/sim";
 import { lockLandscape, pointerOn, setLandscapePlay, watchOrientation } from "./orient";
 import { CannonScene } from "./scene";
 

@@ -6,7 +6,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = Path("/opt/cursor/artifacts/assets")
-OUT = ROOT / "public" / "sprites"
+OUT = ROOT / "games" / "footmen-frenzy" / "public" / "sprites"
 OUT.mkdir(parents=True, exist_ok=True)
 
 

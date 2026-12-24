@@ -2,10 +2,10 @@ import { createServer } from "node:http";
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
-import { TICK_HZ, SNAP_HZ } from "../shared/data";
-import { Match } from "../shared/sim";
-import type { ClientMsg, LobbySlot, ServerMsg } from "../shared/protocol";
-import { cannonRoomCount, createCannonWss } from "./cannon";
+import { TICK_HZ, SNAP_HZ } from "../games/footmen-frenzy/shared/data";
+import { Match } from "../games/footmen-frenzy/shared/sim";
+import type { ClientMsg, LobbySlot, ServerMsg } from "../games/footmen-frenzy/shared/protocol";
+import { cannonRoomCount, createCannonWss } from "../games/cannon-shootout/server/cannon";
 
 const PORT = Number(process.env.PORT || 43174);
 const HOST = process.env.HOST || "0.0.0.0";

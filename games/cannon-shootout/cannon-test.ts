@@ -1,7 +1,7 @@
 import { WebSocket } from "ws";
-import { HIT_DAMAGE, SHIP_HP, aimToward, seatCount, sideAnchor, sideOf } from "../shared/cannon/data";
-import { CannonMatch, practiceRoster } from "../shared/cannon/sim";
-import type { CannonServerMsg } from "../shared/cannon/protocol";
+import { HIT_DAMAGE, SHIP_HP, aimToward, seatCount, sideAnchor, sideOf } from "./shared/data";
+import { CannonMatch, practiceRoster } from "./shared/sim";
+import type { CannonServerMsg } from "./shared/protocol";
 
 function assert(cond: unknown, message: string): void {
   if (!cond) throw new Error(message);

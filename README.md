@@ -2,6 +2,12 @@
 
 A small collection of phone-friendly online browser games. The first screen is the game picker.
 
+Each game lives in its own folder:
+
+- `games/footmen-frenzy` is Footmen Frenzy.
+- `games/cannon-shootout` is Cannon Shootout.
+- `src/hub.ts` is only the picker. `server/index.ts` hosts both games.
+
 - **Footmen Frenzy** (Corner Frenzy) is playable now. It is a battle inspired by the Warcraft III custom map Footmen Frenzy. Four corners, two captains per corner, barracks that spawn armies on their own about every 6 seconds, heroes, gold from kills, and a last team standing.
 - **Cannon Shootout** is the second game. Four sides fight around the water, either 1 vs 1 vs 1 vs 1 or 2 vs 2 vs 2 vs 2. Aim a cannon, set the power, and sink the other sides. The match page is `cannon.html`.
 

@@ -1,5 +1,5 @@
-import { armorFactor, WORLD } from "../shared/data";
-import { Match } from "../shared/sim";
+import { armorFactor, WORLD } from "./shared/data";
+import { Match } from "./shared/sim";
 
 function assert(cond: unknown, message: string): void {
   if (!cond) throw new Error(message);

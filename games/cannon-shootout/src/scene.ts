@@ -1,13 +1,13 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { gunAnchor, sideAnchor, sideOf, type CannonMode } from "../../shared/cannon/data";
-import { previewArc } from "../../shared/cannon/sim";
+import { gunAnchor, sideAnchor, sideOf, type CannonMode } from "../shared/data";
+import { previewArc } from "../shared/sim";
 import type {
   CannonBallSnap,
   CannonFxSnap,
   CannonGunSnap,
   CannonSideSnap,
-} from "../../shared/cannon/protocol";
+} from "../shared/protocol";
 
 const FILES = [
   "cannon-mobile.glb",

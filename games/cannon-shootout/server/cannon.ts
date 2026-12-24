@@ -1,7 +1,7 @@
 import { WebSocketServer, type WebSocket } from "ws";
-import { SNAP_HZ, TICK_HZ, seatCount, sideOf, type CannonMode } from "../shared/cannon/data";
-import type { CannonClientMsg, CannonLobbySlot, CannonServerMsg } from "../shared/cannon/protocol";
-import { CannonMatch } from "../shared/cannon/sim";
+import { SNAP_HZ, TICK_HZ, seatCount, sideOf, type CannonMode } from "../shared/data";
+import type { CannonClientMsg, CannonLobbySlot, CannonServerMsg } from "../shared/protocol";
+import { CannonMatch } from "../shared/sim";
 
 interface Client {
   id: string;
