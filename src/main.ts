@@ -128,7 +128,7 @@ function renderHall(): void {
         <button class="game-card footmen" id="footmen" type="button">
           <small>4 corners · up to 8 players</small>
           <strong>Footmen Frenzy</strong>
-          <span>Barracks spill armies toward the middle. Hold Attack, drag onto an enemy, then release.</span>
+          <span>Armies wait at the base until you call them. Hold Attack, drag onto an enemy, then release.</span>
         </button>
         <button class="game-card cannons" id="cannons" type="button">
           <small>Being built · 4 sides</small>
@@ -146,7 +146,7 @@ function renderHall(): void {
 }
 
 async function enterFootmen(): Promise<void> {
-  setLandscapePlay(true);
+  setLandscapePlay(false);
   document.title = "Corner Frenzy";
   if (frenzyReady) {
     renderMenu();
@@ -167,11 +167,6 @@ async function enterFootmen(): Promise<void> {
     renderer = new Renderer(atlas);
     await connect();
     frenzyReady = true;
-    const armLandscape = () => {
-      void lockLandscape();
-      window.removeEventListener("pointerdown", armLandscape);
-    };
-    window.addEventListener("pointerdown", armLandscape);
     if (!frameStarted) {
       frameStarted = true;
       requestAnimationFrame(frame);
@@ -184,6 +179,7 @@ async function enterFootmen(): Promise<void> {
 }
 
 function renderMenu(): void {
+  setLandscapePlay(false);
   document.title = "Corner Frenzy";
   app.innerHTML = `
     <main class="screen menu-screen">
@@ -236,6 +232,7 @@ function renderMenu(): void {
 }
 
 function renderLobby(msg: Extract<ServerMsg, { t: "lobby" }>): void {
+  setLandscapePlay(false);
   const groups = [0, 1, 2, 3]
     .map((team) => {
       const buttons = [0, 1]
@@ -283,6 +280,8 @@ function startPractice(name: string): void {
 }
 
 function renderGameShell(): void {
+  setLandscapePlay(true);
+  void lockLandscape();
   hudKey = "";
   app.innerHTML = `
     <div id="game">

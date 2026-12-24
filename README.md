@@ -16,7 +16,7 @@ npm run dev
 
 Open `http://127.0.0.1:43173` and choose a game.
 
-On a phone the game plays in landscape. If the browser cannot lock rotation, the page turns sideways so the match still uses the wide layout. Turn the phone sideways to hold it normally.
+On a phone the match plays in landscape. The game picker, the Footmen Frenzy menu, and the room lobby stay in the phone's normal orientation. If the browser cannot lock rotation, the page turns sideways only after the match starts. Turn the phone sideways to hold it normally.
 
 - **Practice vs computers** runs on this device, even if you are alone.
 - **Create room** gives a 4-letter code. Friends join that code. A match holds up to 8 players, two per corner.
