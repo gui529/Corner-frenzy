@@ -3,13 +3,15 @@ import { TEAM_COLORS, WORLD } from "../shared/data";
 import type { GameMap } from "../shared/map";
 import type { Snapshot } from "../shared/protocol";
 import type { Atlas } from "./assets";
-import { buildCharacter } from "./models";
+import { beginDeath, buildCharacter, poseCharacter, tickCharacter } from "./models";
 
 export class WorldView {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 4000);
   private units = new Map<number, THREE.Group>();
+  private corpses: THREE.Group[] = [];
+  private lastNow = 0;
   private aimRing: THREE.Mesh;
   private aimLine: THREE.Line;
   private ray = new THREE.Raycaster();
@@ -90,6 +92,8 @@ export class WorldView {
   }
 
   sync(snap: Snapshot | null, atlas: Atlas, aim: { x: number; y: number; range: number; tone: string } | null, now: number): void {
+    const dt = this.lastNow ? Math.min(0.05, (now - this.lastNow) / 1000) : 0.016;
+    this.lastNow = now;
     const seen = new Set<number>();
     if (snap) {
       for (const b of snap.buildings) {
@@ -116,16 +120,27 @@ export class WorldView {
         const dx = u.x - prevX;
         const dy = u.y - prevY;
         if (Math.hypot(dx, dy) > 0.4) model.rotation.y = Math.atan2(dx, dy);
-        const moving = Math.hypot(dx, dy) > 0.15;
-        model.position.set(u.x, moving ? Math.abs(Math.sin(now / 90)) * 1.1 : 0, u.y);
+        if (Math.hypot(dx, dy) > 0.15) model.userData.movedAt = now;
+        const moving = now - ((model.userData.movedAt as number | undefined) ?? 0) < 180;
+        model.position.set(u.x, 0, u.y);
         model.userData.x = u.x;
         model.userData.y = u.y;
+        poseCharacter(model, dt, moving, u.hp);
       }
     }
     for (const [id, model] of this.units) {
       if (seen.has(id)) continue;
-      this.scene.remove(model);
       this.units.delete(id);
+      beginDeath(model);
+      model.userData.dieAt = now;
+      this.corpses.push(model);
+    }
+    for (let i = this.corpses.length - 1; i >= 0; i--) {
+      const corpse = this.corpses[i];
+      tickCharacter(corpse, dt);
+      if (now - (corpse.userData.dieAt as number) < 900) continue;
+      this.scene.remove(corpse);
+      this.corpses.splice(i, 1);
     }
     if (aim && snap) {
       const hero = snap.units.find((u) => u.owner === snap.you && u.kind === "hero");

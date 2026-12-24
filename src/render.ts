@@ -222,7 +222,7 @@ export class Renderer {
     if (!snap || !this.world) return;
     for (const u of snap.units) {
       const feet = this.world.worldToScreen(u.x, u.y, 0);
-      const head = this.world.worldToScreen(u.x, u.y, u.kind === "hero" ? 90 : 74);
+      const head = this.world.worldToScreen(u.x, u.y, u.kind === "hero" ? 112 : 92);
       const enemy = Math.floor(u.owner / 2) !== Math.floor(snap.you / 2);
       ctx.strokeStyle = snap.focus === u.id || enemy ? "#ff5a45" : u.owner === snap.you ? "rgba(244,239,226,0.8)" : "rgba(255,255,255,0.35)";
       ctx.lineWidth = 2;

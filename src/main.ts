@@ -2,6 +2,7 @@ import { CORNER_NAMES, HEROES, HERO_COST, ITEMS, RACES, SPELL_CD, SPELL_COST, TE
 import { Match } from "../shared/sim";
 import type { ClientMsg, ServerMsg, Snapshot } from "../shared/protocol";
 import { loadAtlas } from "./assets";
+import { loadCharacters } from "./models";
 import { lockLandscape, pointerOn, watchOrientation } from "./orient";
 import { Renderer } from "./render";
 
@@ -859,6 +860,12 @@ async function boot(): Promise<void> {
   const atlas = await loadAtlas((n) => {
     const el = document.querySelector("#load");
     if (el) el.textContent = `Loading sprites… ${Math.round(n * 100)}%`;
+  });
+  const loadEl = document.querySelector("#load");
+  if (loadEl) loadEl.textContent = "Loading models…";
+  await loadCharacters((n) => {
+    const el = document.querySelector("#load");
+    if (el) el.textContent = `Loading models… ${Math.round(n * 100)}%`;
   });
   renderer = new Renderer(atlas);
   await connect();
